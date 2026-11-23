@@ -1,0 +1,200 @@
+# Flowshopper — Interface contract
+
+> Shared between the AI team (recommendation service) and the Web team (site, back-office, simulator).
+> Any change goes through a new version, a changelog line, and an entry in [DECISIONS.md](DECISIONS.md).
+> Lines marked **TODO (Web)** or **TODO (both)** are still to be agreed.
+
+## 1. Version
+
+- **Current version:** 0.1.0 (draft)
+- **Date:** 2026-11-23
+- **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
+
+Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other team's code (renamed field, removed endpoint). MINOR = an addition that does not break anything (new optional field, new endpoint). PATCH = wording or clarification only.
+
+## 2. Changelog
+
+| Version | Date | Change | DECISIONS.md entry |
+|---|---|---|---|
+| 0.1.0 | 2026-11-23 | First draft, aligned with the provided CSV files (identifiers, allergen and diet vocabulary): user profiles, event list, recommendation API for the five features and search reordering, villager identifiers, empty allergen field, mocks. | D-001, D-002, D-003, D-004 |
+
+## 3. User profiles
+
+The profiles both teams design for. Recommendations and display adapt to what the villager **states**, never to what we could guess.
+
+| Profile | Who | Needs | What it changes |
+|---|---|---|---|
+| **Tortimer** — wary beginner | Old tortoise, has never trusted a computer | Few steps, simple words, understand why something is suggested, ignore it easily | Short lists (3 products), one-sentence reason in plain words, a visible "Not for me" on every suggestion |
+| **Gulliver** — forgetful regular | Seagull who forgets everything | Get his usual cart back without remembering it | "Your usual products" and "Don't forget…" first on the home page, one action to add them |
+| **Resetti** — in a hurry | Mole, always rushed | One look, done | "Buy it again" only, no browsing needed, the service stays quiet when unsure rather than padding the list |
+
+**TODO (both):** confirm the profiles we keep (at least two are required), and add the accessibility needs stated by the villager (e.g. "I can't see well" → fewer, larger suggestions: the `limit` parameter of the API).
+
+## 4. Events sent by the site
+
+Events feed the recommendation service. They are sent **in batches**, never block browsing, and are only sent once the matching consent is given.
+
+Common envelope (one batch = one POST to `/events`):
+
+```json
+{
+  "batch_id": "b-2026-11-23-0001",
+  "sent_at": "2026-11-23T14:00:00Z",
+  "simulated": false,
+  "events": [
+    {
+      "event_id": "e-8f3a…",
+      "type": "add_to_cart",
+      "villager_id": "V-0042",
+      "timestamp": "2026-11-23T13:59:12Z",
+      "payload": { "product_id": "FS-0001", "quantity": 1, "source": "buy_it_again" }
+    }
+  ]
+}
+```
+
+- `event_id` is unique: an event received twice is processed once.
+- `simulated: true` for events from the traffic simulator, so they can be filtered out.
+- `source` tells which recommendation feature (if any) the action comes from: `popular`, `usual`, `buy_it_again`, `similar`, `replace`, `for_you`, `cold_start`, `search`, or `none`.
+
+| Event | Trigger | Payload | Consent |
+|---|---|---|---|
+| `order_paid` | Payment webhook confirmed by the site | `order_id`, `items: [{product_id, quantity, unit_price}]` | None (needed to process the order) **TODO (Web): confirm legal basis** |
+| `product_view` | Product page opened | `product_id`, `source` | Personalization |
+| `add_to_cart` | Product added to the cart | `product_id`, `quantity`, `source` | Personalization |
+| `remove_from_cart` | Product removed from the cart | `product_id`, `quantity` | Personalization |
+| `search` | Search submitted | `query`, `result_product_ids` (first 20) | Personalization |
+| `reco_shown` | A recommendation list is displayed | `feature`, `request_id`, `product_ids` | Personalization |
+| `reco_clicked` | A suggested product is opened | `feature`, `request_id`, `product_id`, `rank` | Personalization |
+| `reco_dismissed` | "Not for me" on a suggestion | `feature`, `request_id`, `product_id` | Personalization |
+| `preferences_updated` | First visit or profile page saved | see section 6 (declared preferences) | None (stated by the villager) **TODO (both)** |
+| `stock_changed` | Stock reaches 0 or comes back | `product_id`, `in_stock: bool` | None (not personal data) |
+
+Response of `/events`: `202 Accepted` with `{ "accepted": n, "rejected": [{ "event_id", "reason" }] }`. Rejected events (contract not respected) are listed with their reason, for the back-office "Data flow" view.
+
+**TODO (Web):** product analytics events (features used, discovered, never used) go to the Web team's own analytics, not to the recommendation service — list them in INSTRUMENTATION.md.
+
+## 5. Recommendation API
+
+Base URL: configured on the site side by an environment variable (e.g. `RECO_API_URL=http://localhost:8000`). Format: JSON over HTTP.
+
+### Common rules
+
+- Every request may take `limit` (default **5**, maximum 10): lists stay short.
+- Every recommended product comes with a `reason` meant to be shown to the villager as is, in plain words.
+- The service **never** returns a product that contains an allergen declared by the villager. A product whose allergen field is unknown is treated as unsafe and is not returned to a villager who has declared allergies.
+- Every response carries a `request_id`, sent back by the site in the `reco_*` events.
+- When the service has nothing reliable to say, it returns an **empty list with a `status` explaining why** — the site then simply shows nothing.
+
+### Common response
+
+```json
+{
+  "request_id": "r-5c1e…",
+  "feature": "buy_it_again",
+  "villager_id": "V-0042",
+  "status": "ok",
+  "items": [
+    {
+      "product_id": "FS-0001",
+      "score": 0.87,
+      "reason": "You bought it in 8 of your last 10 orders"
+    }
+  ],
+  "model_version": "buy_it_again-0.1"
+}
+```
+
+`status` is one of: `ok`, `empty_not_enough_history`, `empty_low_confidence`, `fallback_popular` (the villager refused personalization or is new).
+
+### Common errors
+
+All errors have the same shape: `{ "error": "<code>", "message": "<human-readable reason>" }`. Never a silent or generic error.
+
+| HTTP | `error` | When |
+|---|---|---|
+| 400 | `invalid_parameter` | Missing or invalid parameter (e.g. `limit` = 0) |
+| 404 | `unknown_villager` | The `villager_id` does not exist and was never created |
+| 404 | `unknown_product` | The `product_id` is not in the catalog |
+| 404 | `unknown_endpoint` | The path is not an endpoint of this contract version |
+| 503 | `model_not_loaded` | The service is starting or the model files are missing |
+
+If the service does not answer within the timeout, the site shows no suggestion and keeps working.
+
+### Endpoints
+
+| Feature | Request | Reason example | Target response time (to be measured) |
+|---|---|---|---|
+| Popular on the island | `GET /recommendations/popular?villager_id=V-0042&limit=5` (`villager_id` optional, used only for the allergen filter) | "Bought by 34 villagers this month" | < 100 ms |
+| Your usual products | `GET /recommendations/usual?villager_id=V-0042&limit=5` | "In 8 of your last 10 orders" | < 100 ms |
+| Buy it again ("Don't forget…") | `GET /recommendations/buy-it-again?villager_id=V-0042&limit=5` | "You usually buy it every 2 weeks, last time was 15 days ago" | < 200 ms |
+| Similar products | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&limit=5` (`villager_id` optional, used for the allergen and diet filter) | "Same kind of bread, cheaper: 83 bells instead of 173" | < 200 ms |
+| Replace with… | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&reason=out_of_stock` (`reason` = `out_of_stock` or `allergen`) | "Like your usual milk, but lactose-free" | < 200 ms |
+| Picked for you | `GET /recommendations/for-you?villager_id=V-0042&limit=5` | "Villagers who buy your usual baguette also buy this" | < 300 ms |
+| Cold start | Same endpoints: the service switches by itself according to the villager's history and sets `status` (`fallback_popular`, …) | "Popular in your favorite category: Fruits" | < 200 ms |
+| Search reordering | `POST /recommendations/rerank` with `{ "villager_id": "V-0042", "product_ids": ["FS-0001", "FS-0002", …] }` → `{ request_id, feature: "search", villager_id, status, product_ids }`: the same products, reordered, none added or removed (allergen products are not removed from search, only the site decides how to show them) | (no reason shown) | < 150 ms |
+
+The response times above are **targets**. They will be replaced by measured values (median and 95th percentile, on both teams' machines) as soon as each real model is served; the measurement method will be described in the AI team's README.
+
+## 6. Villager data
+
+### Identifiers
+
+- A villager of the provided purchase history keeps **the same identifier** on the site: `villager_id` = column `user_id` of `flowshopper_users.csv` and `flowshopper_orders.csv` (format `V-0001` … `V-1000`, 1000 villagers).
+- Products are identified by the column `id` of `flowshopper_catalog.csv` (format `FS-0001`, 896 products), called `product_id` in the API and in `flowshopper_orders.csv`.
+- The declared preferences of the 1000 existing villagers are those of `flowshopper_users.csv` (`declared_diets`, `declared_allergens`, `favorite_categories`).
+
+### New villager
+
+`POST /villagers` with `{ "villager_id": "<new id generated by the site>" }` → `201 Created`. A new villager has no history: the service answers with cold-start strategies until they have orders.
+
+### Declared preferences
+
+`PUT /villagers/{villager_id}/preferences`
+
+```json
+{
+  "diets": ["vegetarian"],
+  "allergens": ["gluten", "peanuts"],
+  "favorite_categories": ["Fruits & Vegetables", "Bakery"],
+  "personalization_consent": true,
+  "max_suggestions": 3
+}
+```
+
+- Only what the villager states is sent. The site never sends something it guessed.
+- Allowed values (vocabulary of the provided CSV files; in the CSV, multiple values are separated by `|`, in the API they are JSON arrays):
+  - `allergens`: `celery`, `crustaceans`, `eggs`, `fish`, `gluten`, `milk`, `molluscs`, `mustard`, `nuts`, `peanuts`, `sesame`, `soy`, `sulphites`.
+  - `diets`: `vegetarian`, `vegan`, `gluten_free` (matched against the catalog `labels`).
+  - `favorite_categories`: the catalog `subcategory` values: `Baby`, `Bakery`, `Cleaning`, `Dairy & Eggs`, `Frozen`, `Fruits & Vegetables`, `Hair & Body`, `Hygiene`, `Juices & Smoothies`, `Meat & Fish`, `Oral Care`, `Pantry`, `Paper & Kitchen`, `Pet`, `Snacks & Sweets`, `Water & Soft Drinks`.
+- An unknown value is rejected with `400 invalid_parameter`.
+- **Empty allergen field (DECISIONS.md D-004, pending confirmation):** 603 of the 896 catalog products have an empty `allergens` field: all Household, Personal Care and Pet products, 28 of 30 Baby, 59 of 65 Beverages, 286 of 571 Food (mostly Pantry, Fruits & Vegetables). The CSV has no separate "unknown" marker. Until the staff confirm its meaning:
+  - the service treats an empty field as **"no allergen declared by the manufacturer"** and keeps applying the allergen filter on the other products;
+  - every reason that mentions allergens is worded on what the catalog says ("no allergen listed"), never "safe for you";
+  - if the staff answer that empty means "unknown", the service will exclude those products for the 137 villagers who declared allergens, and the contract will move to 0.2.0.
+- `personalization_consent: false` → the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).
+
+### Live stock
+
+The site sends `stock_changed` events (section 4). An out-of-stock product is never recommended, except by "Replace with…" as the product to replace.
+
+### Erasure
+
+`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's events, preferences and any per-villager data. Their past orders no longer count in their own recommendations. **Proposal of the AI team (to confirm with the Web team):** their orders are also removed from the global statistics (popularity, collaborative filtering) at the next model update, so that nothing about them stays in the service. The response is sent once their data is deleted from the service's storage; models trained before the erasure are retrained within 24 h.
+
+## 7. Real-time messages
+
+**TODO (Web):** WebSocket channels (back-office, stock, suggestions), message formats, reconnection strategy.
+
+What the AI side needs to know: when the service receives `stock_changed` or new orders, recommendations are recomputed on the next request; the service does not push messages itself in version 0.1.
+
+## 8. Mocks
+
+| Mock | Owner | Where | How it stays in line with the contract |
+|---|---|---|---|
+| Mock of the recommendation API (used by the Web team) | AI team | `reco-service/mock/mock_server.py` in this repository. Run: `python3 reco-service/mock/mock_server.py` (Python 3.8+, no install), port 8000 or `RECO_MOCK_PORT` | Serves every endpoint of sections 4 to 6 with one fixed answer each, in the response format of section 5, using real catalog identifiers. It declares `mock-0.1.0` in `model_version`; each contract change updates the mock in the same commit. |
+| Mock of the site events (used by the AI team) | Web team / simulator | **TODO:** repository and folder | Generates events in the envelope of section 4 |
+
+**TODO (both):** move the JSON examples of this document to a shared `contract/` folder used by both mocks and by tests.
+
+The mock is deliberately minimal: it does not check parameters and only returns the `unknown_endpoint` error (no `invalid_parameter`, `unknown_villager`, `unknown_product` or `model_not_loaded`), nor slow answers. The site's error and timeout handling is to be tested by stopping the mock.
