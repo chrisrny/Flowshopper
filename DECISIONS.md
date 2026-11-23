@@ -12,7 +12,7 @@ The allergen filter is the strictest rule of the subject ("an unknown allergen f
 
 ### Positions
 - **AI team:** the products with an empty field look consistent with "no allergen" (fruits, frozen vegetables, gluten-free bread, cleaning products), so empty is read as "no allergen declared by the manufacturer". Treating it as unknown would hide two thirds of the catalog from the 137 villagers who declared allergens. The question is sent to the staff to be sure.
-- **Web team:** **TODO** (e.g. how the product page shows "no allergen listed").
+- **Web team:** agrees with the provisional reading for Food and Beverages: all 345 food and drink products with an empty field carry the `gluten_free` label, which is consistent with "no allergen". For Household, Personal Care and Pet products, empty rather means "not applicable": the filter should state which categories it covers (e.g. "Fish food flakes", FS-0874, has an empty field). The product page shows "No allergen listed in the catalog", never "allergen-free" or "safe for you", and "Replace with…" for an allergen is only offered when the product lists a declared allergen.
 
 ### Decision
 Provisional, until the staff answer: empty = "no allergen declared"; reasons never say "safe for you", only what the catalog says. Decided by the AI team (**TODO: names**), to be confirmed by the Web team.
@@ -33,7 +33,7 @@ The subject requires short recommendation lists with an understandable reason. W
 
 ### Positions
 - **AI team:** the service returns at most 5 products by default (10 max) and writes the reason itself, because it is the only side that knows why a product was chosen.
-- **Web team:** **TODO** (e.g. agrees / wants to adapt the wording to the screen size / wants fewer products on smartphone).
+- **Web team:** agrees with short lists and with the service writing the reason. The site sends `limit` itself on every request (3 on smartphone and for villagers who asked for fewer suggestions), so the number of products is decided in one place: `max_suggestions` is stored by the site as a display preference and leaves the preferences body sent to the service. Asks for a maximum reason length (proposal: 80 characters) so a reason fits on a smartphone without being cut.
 
 ### Decision
 Default `limit` of 5, maximum 10; the villager's stated preference (`max_suggestions`) can lower it. The `reason` is written by the service in plain words and shown as is by the site. Decided by **TODO (names)**.
@@ -54,7 +54,11 @@ The Web team needs to display suggestions before the models exist. We had to agr
 
 ### Positions
 - **AI team:** one REST endpoint per feature, the same response shape for all, an explicit `status` when the list is empty (not enough history, low confidence) and explicit errors.
-- **Web team:** **TODO** (e.g. one endpoint per feature vs a single endpoint with a `feature` parameter; timeout value on the site side).
+- **Web team:** agrees with one endpoint per feature. The recommendation service is only called by the site's backend, never by the browser: the backend checks consent, logs what is sent for the back-office "Data flow" view, and applies the timeouts. Timeouts: 500 ms for recommendations, 200 ms for search reordering (on timeout, results keep their original order). Asks for:
+  - a table mapping the `feature` and `source` values to the five features of the back-office (which `feature` "Replace with…" returns, and whether a `fallback_popular` answer counts as cold start);
+  - `request_id` in the `add_to_cart` and `product_view` payloads, to count "added to cart" per feature;
+  - the query parameter `reason` of "Replace with…" renamed `context`, as it is easily confused with the `reason` of each item;
+  - a mock that includes `villager_id` in its responses, honors `limit`, and can return an empty `status` and a slow answer, so the site's fallbacks and timeouts can be tested.
 
 ### Decision
 REST over HTTP with JSON, one endpoint per feature, common response `{request_id, feature, status, items[{product_id, score, reason}]}`, errors `{error, message}`. If the service does not answer, the site shows no suggestion and keeps working. Decided by **TODO (names)**.
@@ -75,7 +79,7 @@ Site accounts must match the villagers of the provided purchase history so that 
 
 ### Positions
 - **AI team:** keep the `user_id` of the provided CSV files (`V-0001` … `V-1000`) as the site's villager identifier, without any translation table; one repository for the recommendation service.
-- **Web team:** **TODO** (identifier choice, sign-in method, repository organisation).
+- **Web team:** agrees to keep the identifiers of the CSV files. Villagers sign in by choosing their villager identifier, without a password (the strength of the sign-in is not assessed, and testers must be able to log in as any villager of the dataset; justified in ARCHITECTURE.md). New villagers get identifiers that can never clash with the dataset (proposal: `V-N0001`, …), with the format written in the contract, and `POST /villagers` returns success when the villager already exists, so the site can declare a villager again after a service restart. Repositories: one repository with a single `docker compose` at its root, so that each team runs the whole product with one command (what only runs on one team's machine is not considered delivered).
 
 ### Decision
 `villager_id` on the site = identifier of the purchase history. A new villager gets a new identifier generated by the site and is declared to the service with `POST /villagers`. Repositories: **TODO** (one per team, or a single monorepo). Decided by **TODO (names)**.
