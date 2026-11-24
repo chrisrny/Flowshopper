@@ -6,7 +6,7 @@
 
 ## 1. Version
 
-- **Current version:** 0.1.1 (draft)
+- **Current version:** 0.2.0 (draft)
 - **Date:** 2026-11-24
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
@@ -199,3 +199,8 @@ What the AI side needs to know: when the service receives `stock_changed` or new
 **TODO (both):** move the JSON examples of this document to a shared `contract/` folder used by both mocks and by tests.
 
 The mock is deliberately minimal: it does not check parameters and only returns the `unknown_endpoint` error (no `invalid_parameter`, `unknown_villager`, `unknown_product` or `model_not_loaded`), nor slow answers. The site's error and timeout handling is to be tested by stopping the mock.
+
+## 9. Code Style / Commit Guidelines
+- The Web Team's members has historically been using [TSNCS](https://sirio-network.com/guideline/code_style), considering the project will primarily be written in Python, **the TSNCS will be followed** for the Web Team primarily. The AI Team can follow TSNCS but may not be as relevant depending on their tasks.  
+- The Web Team has also historically been using the accompanied [TSN Commit Guideline](https://sirio-network.com/guideline/commit), **however** to avoid confusing the AI team, **the more standardized [Git Karma](https://karma-runner.github.io/6.4/dev/git-commit-msg.html) will be used.** At the bare minimum, the AI team should follow the different types of casing used and the usage of `TAB` characters instead of spaces (whenever possible, certain file types such as `.yaml` do not allow `TAB` characters.).
+- Changes made to this repository that affects code should be **inside a pull request**, however **documentation changes** may be freely pushed to main.
