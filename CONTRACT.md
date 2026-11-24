@@ -6,11 +6,12 @@
 
 ## 1. Version
 
-- **Current version:** 0.1.0 (draft)
-- **Date:** 2026-11-23
+- **Current version:** 0.1.1 (draft)
+- **Date:** 2026-11-24
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
-Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other team's code (renamed field, removed endpoint). MINOR = an addition that does not break anything (new optional field, new endpoint). PATCH = wording or clarification only.
+Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other team's code (renamed field, removed endpoint). MINOR = an addition that does not break anything (new optional field, new endpoint). PATCH = wording or clarification only.  
+(This is called [Semantic Versioning](https://semver.org/), see link for more information.)
 
 ## 2. Changelog
 
