@@ -6,7 +6,7 @@
 
 ## 1. Version
 
-- **Current version:** 0.3.0 (draft)
+- **Current version:** 0.3.1 (draft)
 - **Date:** 2026-11-25
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
@@ -17,6 +17,10 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
+| 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
+| 0.3.0 | 2026-11-25 | Project file structure |
+| 0.2.0 | 2026-11-24 | Code Style and Commit Guideline section |
+| 0.1.1 | 2026-11-24 | Precise the use of Semantic Versioning |
 | 0.1.0 | 2026-11-23 | First draft, aligned with the provided CSV files (identifiers, allergen and diet vocabulary): user profiles, event list, recommendation API for the five features and search reordering, villager identifiers, empty allergen field, mocks. | D-001, D-002, D-003, D-004 |
 
 ## 3. User profiles
