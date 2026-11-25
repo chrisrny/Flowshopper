@@ -17,6 +17,7 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
+| 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
 | 0.3.0 | 2026-11-25 | Project file structure |
 | 0.2.0 | 2026-11-24 | Code Style and Commit Guideline section |
@@ -208,6 +209,9 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 - The Web Team's members has historically been using [TSNCS](https://sirio-network.com/guideline/code_style), considering the project will primarily be written in Python, **the TSNCS will be followed** for the Web Team primarily. The AI Team can follow TSNCS but may not be as relevant depending on their tasks.  
 - The Web Team has also historically been using the accompanied [TSN Commit Guideline](https://sirio-network.com/guideline/commit), **however** to avoid confusing the AI team, **the more standardized [Git Karma](https://karma-runner.github.io/6.4/dev/git-commit-msg.html) will be used.** At the bare minimum, the AI team should follow the different types of casing used and the usage of `TAB` characters instead of spaces (whenever possible, certain file types such as `.yaml` do not allow `TAB` characters.).
 - Changes made to this repository that affects code should be **inside a pull request**, however **documentation changes** may be freely pushed to main.
+- The `main` branch should have code from either the AI or Web Team be rarely pushed / merged to it. The AI Team should act as if `main-ai` is their main branch, and the Web Team should consider `main-web` their main branch.  
+  This means that every code contribution **must follow the following route**: [New PR] → `main-ai` / `main-web` → `main`.  
+  To avoid confusion between which branch belongs to who, **the `ai-` / `web-` prefix MUST be added to the sub-branch's name**. (For example: `web-route_login`)
 
 ## 10. Project file structure
 - The AI Team's project folder should be under `/src-ai`
