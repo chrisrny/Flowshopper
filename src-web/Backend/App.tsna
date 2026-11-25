@@ -1,0 +1,16 @@
+{
+	"Name": "Flowshopper Backend",
+	"Description": "Epitech Flowshopper Backend",
+	"Author": ["Ascellayn"],
+	"Contributors": ["AndreGV124"],
+	"License": "Closed Source",
+	"Year": "2026",
+	"Codename": "Flowshopper_Backend",
+	"Branch": "Release",
+	"Version": [1,0,0],
+	"TSNA": [7,0,0],
+	"Serina": {
+		"Icon": "",
+		"Data": []
+	}
+}
