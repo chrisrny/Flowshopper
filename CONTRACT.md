@@ -6,8 +6,8 @@
 
 ## 1. Version
 
-- **Current version:** 0.2.0 (draft)
-- **Date:** 2026-11-24
+- **Current version:** 0.3.0 (draft)
+- **Date:** 2026-11-25
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
 Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other team's code (renamed field, removed endpoint). MINOR = an addition that does not break anything (new optional field, new endpoint). PATCH = wording or clarification only.  
@@ -204,3 +204,10 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 - The Web Team's members has historically been using [TSNCS](https://sirio-network.com/guideline/code_style), considering the project will primarily be written in Python, **the TSNCS will be followed** for the Web Team primarily. The AI Team can follow TSNCS but may not be as relevant depending on their tasks.  
 - The Web Team has also historically been using the accompanied [TSN Commit Guideline](https://sirio-network.com/guideline/commit), **however** to avoid confusing the AI team, **the more standardized [Git Karma](https://karma-runner.github.io/6.4/dev/git-commit-msg.html) will be used.** At the bare minimum, the AI team should follow the different types of casing used and the usage of `TAB` characters instead of spaces (whenever possible, certain file types such as `.yaml` do not allow `TAB` characters.).
 - Changes made to this repository that affects code should be **inside a pull request**, however **documentation changes** may be freely pushed to main.
+
+## 10. Project file structure
+- The AI Team's project folder should be under `/src-ai`
+- The Web Team's project folder should be under `/src-web`
+- Documents should be under `/docs`
+- Shared assets should be under `/assets`
+- Tests should be under `/test/["ai" / "web"]/*`
