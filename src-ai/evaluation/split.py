@@ -1,14 +1,14 @@
-"""Split temporel train/test commun à toutes les fonctionnalités.
+"""Temporal train/test split shared by every feature.
 
-Règle : on choisit une date de coupure T.
-- train = toutes les lignes de commande datées strictement avant T ;
-- test  = pour chaque villageois qui commande à partir de T, sa PREMIÈRE
-  commande à partir de T (son « prochain panier »).
-Les commandes suivantes (après ce premier panier) ne servent à rien.
-Aucun modèle ne voit donc d'information postérieure à T : pas de fuite.
+Rule: pick a cutoff date T.
+- train = every order line dated strictly before T;
+- test  = for each villager who orders on or after T, their FIRST order
+  on or after T (their "next basket").
+Later orders (after that first basket) are not used.
+No model ever sees information from after T: no leakage.
 
-Pour régler des hyperparamètres sans regarder le test, refaire un split
-sur split.train avec une date plus tôt (voir validation_split).
+To tune hyperparameters without looking at the test set, split
+split.train again with an earlier date (see validation_split).
 """
 from dataclasses import dataclass, field
 
@@ -23,11 +23,11 @@ class Split:
 	cutoff: pd.Timestamp
 	train: pd.DataFrame
 	test: pd.DataFrame
-	"""Lignes des paniers de test (une commande par villageois)."""
+	"""Order lines of the test baskets (one order per villager)."""
 	test_baskets: dict = field(default_factory=dict)
-	"""user_id -> set des product_id du panier de test (la vérité terrain)."""
+	"""user_id -> set of product_id in the test basket (the ground truth)."""
 	n_train_orders: dict = field(default_factory=dict)
-	"""user_id -> nombre de commandes du villageois dans le train (0 = cold start)."""
+	"""user_id -> number of orders of the villager in train (0 = cold start)."""
 
 	def describe(self):
 		return {
@@ -45,10 +45,10 @@ def temporal_split(orders, cutoff=DEFAULT_CUTOFF):
 	train = orders[orders["order_date"] < cutoff].copy()
 	after = orders[orders["order_date"] >= cutoff]
 	if train.empty or after.empty:
-		raise ValueError(f"La coupure {cutoff.date()} laisse un train ou un test vide")
+		raise ValueError(f"Cutoff {cutoff.date()} leaves an empty train or test set")
 
-	# Premier panier après T : date la plus tôt, puis plus petit order_number
-	# (deux commandes le même jour restent départagées).
+	# First basket after T: earliest date, then smallest order_number
+	# (so two orders on the same day are still ordered).
 	firsts = (
 		after[["user_id", "order_id", "order_date", "order_number"]]
 		.drop_duplicates("order_id")
@@ -62,10 +62,10 @@ def temporal_split(orders, cutoff=DEFAULT_CUTOFF):
 	n_train_orders = {u: int(counts.get(u, 0)) for u in test_baskets}
 
 	if not train["order_date"].max() < cutoff <= test["order_date"].min():
-		raise RuntimeError("Fuite de données : le train contient des commandes postérieures à la coupure")
+		raise RuntimeError("Data leakage: train contains orders from after the cutoff")
 	return Split(cutoff, train.reset_index(drop=True), test.reset_index(drop=True), test_baskets, n_train_orders)
 
 
 def validation_split(train, cutoff=DEFAULT_VALIDATION_CUTOFF):
-	"""Split à l'intérieur du train, pour régler les hyperparamètres."""
+	"""Split inside the train set, to tune hyperparameters."""
 	return temporal_split(train, cutoff)

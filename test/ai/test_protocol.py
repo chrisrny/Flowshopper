@@ -20,7 +20,7 @@ class Fixed(Recommender):
 		return self
 
 	def recommend(self, user_id, k):
-		return self.recs  # volontairement sans tronquer à k
+		return self.recs  # deliberately not truncated to k
 
 
 def split():
@@ -28,20 +28,20 @@ def split():
 
 
 def test_popularity_ranking():
-	# Train : P1 dans O1 et O2 (2 commandes), P2 dans O1 et O5 (2), autres 0.
+	# Train: P1 in O1 and O2 (2 orders), P2 in O1 and O5 (2), others 0.
 	model = PopularityRecommender().fit(split().train, CATALOG, USERS)
-	assert model.ranking == ["P1", "P2"]  # ex aequo départagés par id
+	assert model.ranking == ["P1", "P2"]  # ties broken by id
 	assert model.recommend("V-404", 5) == ["P1", "P2"]
 
 
 def test_evaluate_popularity_by_hand():
 	result = evaluate(PopularityRecommender(), split(), CATALOG, USERS, ks=(1, 2))
 	rows = result.per_user.set_index(["user_id", "k"])
-	# V-1 : panier {P1, P3}, recos [P1, P2]
+	# V-1: basket {P1, P3}, recs [P1, P2]
 	assert rows.loc[("V-1", 1), "precision"] == 1.0
 	assert rows.loc[("V-1", 2), "precision"] == 0.5
 	assert rows.loc[("V-1", 2), "recall"] == 0.5
-	# V-3 : panier {P5}, aucune bonne reco
+	# V-3: basket {P5}, no good rec
 	assert rows.loc[("V-3", 2), "hit_rate"] == 0.0
 	assert rows.loc[("V-3", 2), "segment"] == "0 (cold start)"
 	summary = result.summary().set_index("k")

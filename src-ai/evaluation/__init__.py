@@ -1,4 +1,4 @@
-"""Protocole d'évaluation commun de l'équipe IA Flowshopper."""
+"""Shared evaluation protocol of the Flowshopper AI team."""
 from .baselines import PopularityRecommender
 from .data import load_catalog, load_orders, load_users
 from .protocol import DEFAULT_KS, EvalResult, Recommender, compare, evaluate
