@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from discovery.similar import SimilarProductsBaseline
+from discovery.similar import SimilarProductsBaseline, TfidfSimilarProducts
 
 
 CATALOG = pd.DataFrame([
@@ -12,9 +12,31 @@ CATALOG = pd.DataFrame([
 	{"id": "P-005", "subcategory": "Dairy & Eggs"},
 ])
 
+TEXT_CATALOG = pd.DataFrame([
+	{
+		"id": "P-001",
+		"name": "Classic baguette",
+		"description": "Crusty bread for dinner",
+	},
+	{
+		"id": "P-002",
+		"name": "Sourdough baguette",
+		"description": "Crusty bread for dinner",
+	},
+	{
+		"id": "P-003",
+		"name": "Cheddar cheese",
+		"description": "Bread with cheese for sandwiches",
+	},
+])
+
 
 def model():
 	return SimilarProductsBaseline().fit(CATALOG)
+
+
+def text_model():
+	return TfidfSimilarProducts().fit(TEXT_CATALOG)
 
 
 def test_recommends_only_other_products_from_same_subcategory():
@@ -55,3 +77,21 @@ def test_rejects_invalid_catalog():
 			{"id": "P-001", "subcategory": "Bakery"},
 			{"id": "P-001", "subcategory": "Bakery"},
 		]))
+
+
+def test_tfidf_ranks_the_most_similar_product_and_excludes_source():
+	assert text_model().recommend("P-001") == ["P-002", "P-003"]
+
+
+def test_tfidf_returns_contract_ready_details():
+	item = text_model().recommend_details("P-001", limit=1)[0]
+	assert item["product_id"] == "P-002"
+	assert 0 < item["score"] <= 1
+	assert item["reason"] == "Similar name and description"
+
+
+def test_tfidf_rejects_missing_text_and_unfitted_model():
+	with pytest.raises(ValueError, match="missing columns"):
+		TfidfSimilarProducts().fit(CATALOG)
+	with pytest.raises(RuntimeError, match="must be fitted"):
+		TfidfSimilarProducts().recommend("P-001")
