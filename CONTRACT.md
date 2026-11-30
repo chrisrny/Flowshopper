@@ -6,7 +6,7 @@
 
 ## 1. Version
 
-- **Current version:** 0.3.1 (draft)
+- **Current version:** 0.3.3 (draft)
 - **Date:** 2026-11-25
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
@@ -17,6 +17,7 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
+| 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
 | 0.3.0 | 2026-11-25 | Project file structure |
@@ -212,6 +213,8 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 - The `main` branch should have code from either the AI or Web Team be rarely pushed / merged to it. The AI Team should act as if `main-ai` is their main branch, and the Web Team should consider `main-web` their main branch.  
   This means that every code contribution **must follow the following route**: [New PR] → `main-ai` / `main-web` → `main`.  
   To avoid confusion between which branch belongs to who, **the `ai-` / `web-` prefix MUST be added to the sub-branch's name**. (For example: `web-route_login`)
+- Pull request titles must follow Git Karma with the team concerned at the start, for example, the addition of a back-end route would be like:  
+  `Web | feat(route): User login routes` 
 
 ## 10. Project file structure
 - The AI Team's project folder should be under `/src-ai`
