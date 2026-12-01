@@ -5,13 +5,13 @@ import { useCompare } from "~/state/compare";
 import { useSession } from "~/state/session";
 import type { Product } from "~/types";
 
-export function NutriScore({ value }: { value: string | null }) {
+export function NutriScore({ value, compact = false }: { value: string | null; compact?: boolean }) {
 	if (!value) {
 		return null;
 	}
 	return (
-		<span className={`nutriscore nutriscore-${value.toLowerCase()}`}>
-			Nutri-Score <strong>{value}</strong>
+		<span className={`nutriscore nutriscore-${value.toLowerCase()}${compact ? " nutriscore-compact" : ""}`}>
+			<span>Nutri-Score</span> <strong>{value}</strong>
 		</span>
 	);
 }
@@ -47,14 +47,33 @@ export function Labels({ product }: { product: Product }) {
 	);
 }
 
-export function StockLine({ product }: { product: Product }) {
+export function StockLine({ product, compact = false, showInStock = false }: { product: Product; compact?: boolean; showInStock?: boolean }) {
+	const Tag = compact ? "span" : "p";
 	if (product.stock <= 0) {
-		return <p className="stock stock-out"><strong>Out of stock</strong></p>;
+		return <Tag className="stock stock-out">Out of stock</Tag>;
 	}
 	if (product.stock <= 5) {
-		return <p className="stock stock-low">Only {product.stock} left</p>;
+		return <Tag className="stock stock-low">Only {product.stock} left</Tag>;
 	}
-	return null;
+	return showInStock ? <Tag className="stock stock-in">In stock</Tag> : null;
+}
+
+export function QuickAdd({ product, source = "none", requestId = null, small = false }: { product: Product; source?: CartAdd["source"]; requestId?: string | null; small?: boolean }) {
+	const cart = useCart();
+	const inCart = cart.quantityOf(product.id);
+	const full = product.stock <= 0 || inCart >= product.stock;
+	return (
+		<button
+			type="button"
+			className={`quick-add${small ? " quick-add-small" : ""}`}
+			disabled={full}
+			onClick={() => cart.add({ productId: product.id, source, requestId })}
+		>
+			<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg>
+			<span className="visually-hidden">{full ? `${product.name}: no more in stock` : `Add ${product.name} to cart`}</span>
+			{inCart > 0 && <span className="quick-add-count" aria-hidden="true">{inCart}</span>}
+		</button>
+	);
 }
 
 export function AddToCart({ product, source = "none", requestId = null, quantity = 1, compact = false }: Omit<CartAdd, "productId"> & { product: Product; compact?: boolean }) {
@@ -65,10 +84,10 @@ export function AddToCart({ product, source = "none", requestId = null, quantity
 	}
 	const full = inCart >= product.stock;
 	return (
-		<div className="add-to-cart">
+		<div className={`add-to-cart${compact ? " add-to-cart-compact" : ""}`}>
 			<button
 				type="button"
-				className="button button-primary"
+				className="button button-buy"
 				disabled={full}
 				onClick={() => cart.add({ productId: product.id, quantity, source, requestId })}
 			>
