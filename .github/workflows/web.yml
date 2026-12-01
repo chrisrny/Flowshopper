@@ -1,4 +1,4 @@
-name: Web
+name: Web storefront checks (typecheck, unit tests, e2e and accessibility)
 
 on:
   pull_request:
@@ -16,7 +16,8 @@ defaults:
     working-directory: src-web
 
 jobs:
-  test:
+  storefront-checks:
+    name: Typecheck, unit tests with coverage gate, Playwright and axe
     runs-on: self-hosted
     timeout-minutes: 20
     steps:
