@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link, useLocation, useParams } from "react-router";
+import { ProductTile } from "~/components/AisleIcon";
 import { PageTitle } from "~/components/Layout";
 import { AddToCart, AllergenLine, CompareToggle, Labels, NutriScore, Price, QuantityControl, StockLine } from "~/components/ProductParts";
 import { Suggestions } from "~/components/Suggestions";
@@ -79,7 +80,7 @@ export function ProductPage() {
 	const inCart = cart.quantityOf(product.id);
 
 	return (
-		<div className="stack-large">
+		<div className="stack-large product-page">
 			<nav aria-label="Breadcrumb" className="breadcrumb">
 				<ol>
 					<li><Link to="/">Home</Link></li>
@@ -88,30 +89,35 @@ export function ProductPage() {
 				</ol>
 			</nav>
 			<div className="product-layout">
-				<div className="stack">
-					<PageTitle title={product.name}>{product.name}</PageTitle>
-					<p className="muted">{product.brand}</p>
-					<Price product={product} large />
+				<div className="product-media">
+					<ProductTile aisle={product.subcategory} size={120} className="product-hero-tile">
+						{product.nutriscore && <span className="tile-badge tile-badge-light"><NutriScore value={product.nutriscore} compact /></span>}
+					</ProductTile>
+				</div>
+				<div className="product-info">
+					<p className="muted product-brand">{product.brand}</p>
+					<PageTitle title={product.name} className="product-title">{product.name}</PageTitle>
 					<div className="card-badges">
-						<NutriScore value={product.nutriscore} />
 						<Labels product={product} />
 					</div>
 					<AllergenLine product={product} />
-					<StockLine product={product} />
-					<div className="card-actions">
-						{inCart > 0 ? (
-							<>
-								<span className="in-cart">In your cart:</span>
-								<QuantityControl product={product} quantity={inCart} onChange={(value) => cart.setQuantity(product.id, value)} />
-							</>
-						) : (
-							<AddToCart product={product} source={source} requestId={state.requestId ?? null} />
-						)}
-						<CompareToggle product={product} />
-					</div>
-					<p className="description">{product.description}</p>
 				</div>
-				<div className="stack">
+				<aside className="buy-box" aria-label="Buy">
+					<Price product={product} large />
+					<StockLine product={product} showInStock />
+					{inCart > 0 ? (
+						<div className="buy-box-row">
+							<span className="in-cart">In your cart:</span>
+							<QuantityControl product={product} quantity={inCart} onChange={(value) => cart.setQuantity(product.id, value)} />
+						</div>
+					) : (
+						<AddToCart product={product} source={source} requestId={state.requestId ?? null} />
+					)}
+					<CompareToggle product={product} />
+					<p className="help">Payments run in test mode: no real money is taken.</p>
+				</aside>
+				<div className="product-details">
+					<p className="description">{product.description}</p>
 					<NutritionTable product={product} />
 				</div>
 			</div>
@@ -124,6 +130,7 @@ export function ProductPage() {
 						? "This product is out of stock. These products are close to it."
 						: `This product contains ${listWords(note.declared)}, which you asked to avoid. These products are close to it.`}
 					className="suggestions-highlight"
+					dismissable
 				/>
 			) : (
 				<Suggestions

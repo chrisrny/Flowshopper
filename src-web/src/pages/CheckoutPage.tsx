@@ -90,7 +90,7 @@ export function CheckoutPage() {
 			<p className="notice">Test mode: no real money is taken. The order is only confirmed once the payment is accepted.</p>
 			{error && <p className="error" role="alert">{error}</p>}
 			<div className="card-actions">
-				<button type="button" className="button button-primary button-large" onClick={pay} disabled={busy}>
+				<button type="button" className="button button-buy button-large" onClick={pay} disabled={busy}>
 					{busy ? "Paying…" : `Pay ${formatBells(cart.total)}`}
 				</button>
 				<Link to="/cart">Back to my cart</Link>
