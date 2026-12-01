@@ -4,14 +4,14 @@ import { signIn } from "./helpers";
 test.describe("reference journey", () => {
 	test("search, compare, fill the cart, redo the usual cart and pay", async ({ page }) => {
 		await signIn(page, "V-0042");
-		await page.getByRole("link", { name: "Search", exact: true }).click();
-		await page.getByLabel("What are you looking for?").fill("milk");
+		await page.getByLabel("Search the store").fill("milk");
 		await page.getByRole("button", { name: "Search", exact: true }).click();
-		await expect(page.getByRole("heading", { level: 2, name: /products?$/ })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "Results for “milk”" })).toBeVisible();
 		const boxes = page.getByRole("checkbox", { name: /^Compare / });
 		await boxes.nth(0).check();
 		await boxes.nth(1).check();
-		await page.getByRole("link", { name: "Compare (2)" }).click();
+		await expect(page.getByRole("region", { name: "Comparison" })).toContainText("2 of 3 products selected");
+		await page.getByRole("link", { name: "Compare now" }).click();
 		await expect(page.getByRole("rowheader", { name: "Price per kg, L or piece" })).toBeVisible();
 		await page.getByRole("button", { name: /^Add to cart/ }).first().click();
 		await page.getByRole("link", { name: /^Cart/ }).click();
@@ -54,7 +54,7 @@ test.describe("reference journey", () => {
 		await expect(page.getByRole("heading", { level: 1, name: "Before you start" })).toBeVisible();
 		await page.getByRole("button", { name: "Save and start shopping" }).focus();
 		await page.keyboard.press("Enter");
-		const add = page.getByRole("button", { name: /^Add to cart/ }).first();
+		const add = page.getByRole("button", { name: /^Add .+ to cart$/ }).first();
 		await add.focus();
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("link", { name: /^Cart 1 item/ })).toBeVisible();
