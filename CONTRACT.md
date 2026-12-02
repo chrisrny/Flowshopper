@@ -6,7 +6,7 @@
 
 ## 1. Version
 
-- **Current version:** 0.3.3 (draft)
+- **Current version:** 0.3.1 (draft)
 - **Date:** 2026-11-25
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
@@ -17,7 +17,7 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
-| 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
+| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
 | 0.3.0 | 2026-11-25 | Project file structure |
@@ -213,8 +213,6 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 - The `main` branch should have code from either the AI or Web Team be rarely pushed / merged to it. The AI Team should act as if `main-ai` is their main branch, and the Web Team should consider `main-web` their main branch.  
   This means that every code contribution **must follow the following route**: [New PR] → `main-ai` / `main-web` → `main`.  
   To avoid confusion between which branch belongs to who, **the `ai-` / `web-` prefix MUST be added to the sub-branch's name**. (For example: `web-route_login`)
-- Pull request titles must follow Git Karma with the team concerned at the start, for example, the addition of a back-end route would be like:  
-  `Web | feat(route): User login routes` 
 
 ## 10. Project file structure
 - The AI Team's project folder should be under `/src-ai`
@@ -222,3 +220,64 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 - Documents should be under `/docs`
 - Shared assets should be under `/assets`
 - Tests should be under `/test/["ai" / "web"]/*`
+
+
+## 11. Web Backend Routes
+These are the routes planned for the Backend of Flowshopper, note that due to the API being reverse proxied in NGINX, every route will have a `/api/` prefix inside the final application, however in the code of the API itself, this won't be present as this will be handled by the `root_path` option inside FastAPI.  
+
+- #### User Account Routes
+	- #### [GET] `/v1/user/info`
+		Get user information.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Response:
+			class User_Info(TypedDict):
+				UUID: str;
+				Name_First: str;
+				Name_Last: str;
+				Email: str;
+				Login_Last: unix_t;
+		```
+	- #### [POST] `/v1/user/login`
+		Get a JWT to access more features.  
+		##### BODY:
+		```python
+		class Request:
+			class User_Login(TypedDict):
+				Email: str;
+				Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
+		```
+		##### RESPONSE:
+		```python
+			class String(Base):
+				data: str; # JWT
+		```
+	- #### [POST] `/v1/user/register`
+		Create a new account 
+		##### BODY:
+		```python
+		class Request:
+			class User_Register(TypedDict):
+				Name_First: str;
+				Name_Last: str;
+				Email: str; # Maximumm 254 characters and must match regex
+				Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
+		```
+		##### RESPONSE:
+		```python
+		class Response:
+			class String(Base):
+				data: str; # JWT
+		```
+	- #### [POST] `/v1/user/refresh`
+		Get a new JWT based off a currently still working JWT
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Response:
+			class String(Base):
+				data: str; # JWT
+		```
