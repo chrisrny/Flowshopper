@@ -28,7 +28,7 @@ async def ignition():
 	# Get the dynamically chosen port and edit the NGINX Configuration of the Frontend so that it can point to the Backend correctly.
 	# This does assume that this program runs as root, and since we're under docker, this should be the case.
 	PORT = UVICORN.servers[0].sockets[0].getsockname()[1];
-	File.write("/etc/nginx/sites-available/backend.conf", "upstream flowshopper-backend {\n\tserver backend:" + str(PORT) + ";\n}");
+	#File.write("/etc/nginx/sites-available/backend.conf", "upstream flowshopper-backend {\n\tserver backend:" + str(PORT) + ";\n}");
 	Log.ok(f"Port {PORT}");
 	await TASK;
 	# FLOWSHOPPER NOTICE: Irrelevant, code artifact from old projects, still not a bad idea to leave it though.
