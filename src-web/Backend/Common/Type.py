@@ -1,5 +1,18 @@
+from TSN_Abstracter import unix_t;
 from typing import Any, TypedDict, NotRequired, Literal, TypeAlias;
 
+
+
+
+
+
+
+
+# Use the `Unique[X].py` files under `/test/web/utils` in order to generate these Literals (with the exception of `NUTRISCORE` which is manual and a constant)
+CATEGORY = Literal["Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"];
+SUBCATEGORY = Literal["Hair & Body", "Hygiene", "Bakery", "Fruits & Vegetables", "Juices & Smoothies", "Cleaning", "Baby", "Pet", "Oral Care", "Water & Soft Drinks", "Dairy & Eggs", "Pantry", "Paper & Kitchen", "Frozen", "Snacks & Sweets", "Meat & Fish"];
+ALLERGEN = Literal["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "sulphites", "crustaceans", "celery", "eggs", "gluten", "fish", "nuts"];
+NUTRISCORE = Literal["A", "B", "C", "D", "E"];
 
 
 
@@ -40,6 +53,17 @@ class Response:
 
 
 
+	class User_Info(TypedDict):
+		UUID: str;
+		Name_First: str;
+		Name_Last: str;
+		Email: str;
+		Login_Last: unix_t;
+
+
+
+
+
 
 
 
@@ -56,3 +80,59 @@ class Response:
 		page_total: int;
 		results: int;
 		info: list[Any];
+
+
+
+
+
+
+
+
+class Data:
+	class User(TypedDict):
+		UUID: NotRequired[str]; # UUID stored in filename or inside JWT
+		Name_First: str;
+		Name_Last: str;
+		Email: str;
+		Password: str; # Note: NEVER sent by the server!
+		Login_Last: unix_t;
+
+	class Article(TypedDict): # Note: Item data is stored under `/flowshopper_resources/flowshopper_catalogue.csv`
+		ID: str;
+		Name: str;
+		Brand: str;
+		Category: CATEGORY;
+		Subcategory: SUBCATEGORY;
+		Description: str;
+		Size: int;
+		Unit: str;
+		Price: int;
+		Price_Unit: float
+		Labels: list[str]; # NOTE: CSV has it stored separated by `|`
+		Allergens: list[ALLERGEN]; # Ditto
+		Stock: int;
+		Energy: float; # KCAL
+		Fat: float; # Grams
+		Saturated: float; # Grams
+		Sugars: float; # Grams
+		Salt: float; # Grams
+		Protein: float; # Grams
+		Fiber: float; # Grams
+		Nutriscore: NUTRISCORE;
+
+
+
+
+
+
+
+
+class Request:
+	class User_Register(TypedDict):
+		Name_First: str;
+		Name_Last: str;
+		Email: str; # Maximumm 254 characters and must match regex
+		Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
+	class User_Login(TypedDict):
+		Email: str;
+		Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
