@@ -1,22 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { config } from "~/config";
-import { EventQueue } from "~/lib/events";
-import { readJson, writeJson } from "~/lib/storage";
-import type { EventBatch, EventType } from "~/types";
+import { EventQueue, recordFailedBatch } from "~/lib/events";
+import type { EventType, Villager } from "~/types";
 import { useSession } from "./session";
 import { useStore } from "./store";
 
 type Track = (type: EventType, payload: Record<string, unknown>) => boolean;
 
+type TrackAs = (villager: Villager, type: EventType, payload: Record<string, unknown>) => boolean;
+
 type EventControls = {
 	track: Track;
+	trackAs: TrackAs;
 	flush: () => Promise<void>;
 	discard: () => void;
 };
 
-const EventsContext = createContext<EventControls>({ track: () => false, flush: async () => undefined, discard: () => undefined });
-
-const FAILED_KEY = "fs.events.failed";
+const EventsContext = createContext<EventControls>({ track: () => false, trackAs: () => false, flush: async () => undefined, discard: () => undefined });
 
 export function EventsProvider({ children }: { children: ReactNode }) {
 	const { store } = useStore();
@@ -32,9 +32,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
 			sendOnExit: (batch) => store.sendOnExit(batch),
 			batchSize: config.eventBatchSize,
 			flushMs: config.eventFlushMs,
-			onFailed: (batch: EventBatch) => {
-				writeJson(FAILED_KEY, [{ batch, at: new Date().toISOString() }, ...readJson<unknown[]>(FAILED_KEY, [])].slice(0, 50));
-			}
+			onFailed: recordFailedBatch
 		});
 		created.start();
 		queue.current = created;
@@ -54,17 +52,25 @@ export function EventsProvider({ children }: { children: ReactNode }) {
 	}, [villagerId, personalization, analytics, store]);
 
 	const track = useCallback<Track>((type, payload) => queue.current?.track(type, payload) ?? false, []);
+	const trackAs = useCallback<TrackAs>((saved, type, payload) => {
+		queue.current?.setVillager(saved.id, saved.consents);
+		return queue.current?.track(type, payload) ?? false;
+	}, []);
 	const flush = useCallback(async () => {
 		await queue.current?.flush();
 	}, []);
 	const discard = useCallback(() => queue.current?.discard(), []);
-	const value = useMemo(() => ({ track, flush, discard }), [track, flush, discard]);
+	const value = useMemo(() => ({ track, trackAs, flush, discard }), [track, trackAs, flush, discard]);
 
 	return <EventsContext.Provider value={value}>{children}</EventsContext.Provider>;
 }
 
 export function useTrack() {
 	return useContext(EventsContext).track;
+}
+
+export function useTrackAs() {
+	return useContext(EventsContext).trackAs;
 }
 
 export function useEventControls() {

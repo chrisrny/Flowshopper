@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allergenNote, baseName, formatBells, formatSize, formatUnitPrice, isEdible, labelName, listWords } from "~/lib/product";
-import { product } from "../fixtures";
+import { product } from "~test/fixtures";
 
 describe("product helpers", () => {
 	it("removes the brand and the size from a name", () => {

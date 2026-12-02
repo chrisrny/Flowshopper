@@ -139,7 +139,7 @@ export function SearchPage() {
 		update({ min: priceDraft.min.trim(), max: priceDraft.max.trim() });
 	};
 
-	const filterCount = diets.length + scores.length + (inStock ? 1 : 0) + (min ? 1 : 0) + (max ? 1 : 0) + (aisle ? 1 : 0);
+	const filterCount = diets.length + scores.length + (inStock ? 1 : 0) + (min ? 1 : 0) + (max ? 1 : 0) + (aisle ? 1 : 0) + (!hideAllergens && declared.length ? 1 : 0);
 	const title = q ? `Results for “${q}”` : aisle ? aisle : "All aisles";
 
 	const filters = (
@@ -205,7 +205,7 @@ export function SearchPage() {
 				</div>
 			</div>
 			{filterCount > 0 && (
-				<button type="button" className="link-button" onClick={() => update({ aisle: null, diet: null, ns: null, stock: null, min: null, max: null })}>Clear all filters</button>
+				<button type="button" className="link-button" onClick={() => update({ aisle: null, diet: null, ns: null, stock: null, min: null, max: null, allergens: null })}>Clear all filters</button>
 			)}
 		</div>
 	);

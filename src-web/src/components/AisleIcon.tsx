@@ -21,6 +21,8 @@ const AISLES: Record<string, { kind: Kind; tint: string }> = {
 	"Pet": { kind: "paw", tint: "#EAE6DA" }
 };
 
+// SVG path data (the "d" attribute) of each aisle icon, drawn as outlines on a 24×24 grid.
+// Each string becomes one <path>: M moves the pen, L/H/V draw lines, A draws arcs, C/c/s draw curves.
 const PATHS: Record<Kind, string[]> = {
 	bread: ["M5 11a4 4 0 0 1 3-7h8a4 4 0 0 1 3 7v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z", "M9 9v2M12 8v3M15 9v2"],
 	milk: ["M8 2h8M9 2v3l-3 4v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9l-3-4V2", "M6 13h12"],

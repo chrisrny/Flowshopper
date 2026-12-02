@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { clearDismissed } from "~/lib/dismissed";
+import { clearFailedBatches } from "~/lib/events";
 import { readJson, removeKey, writeJson } from "~/lib/storage";
 import type { Villager } from "~/types";
 import { useStore } from "./store";
@@ -92,6 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		await store.erase(villager.id);
 		removeKey(`fs.cart.${villager.id}`);
 		clearDismissed(villager.id);
+		clearFailedBatches(villager.id);
 		signOut();
 	}, [store, villager, signOut]);
 

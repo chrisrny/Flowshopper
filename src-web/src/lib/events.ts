@@ -1,4 +1,26 @@
 import type { Consents, EventBatch, EventChannel, EventType, StoreEvent } from "~/types";
+import { readJson, removeKey, writeJson } from "./storage";
+
+const MAX_FAILED = 50;
+
+const failedKey = (villagerId: string) => `fs.events.failed.${villagerId}`;
+
+export function recordFailedBatch(batch: EventBatch) {
+	const villagerId = batch.events[0]?.villager_id;
+	if (!villagerId) {
+		return;
+	}
+	const key = failedKey(villagerId);
+	writeJson(key, [{ batch, at: new Date().toISOString() }, ...readJson<unknown[]>(key, [])].slice(0, MAX_FAILED));
+}
+
+export function readFailedBatches(villagerId: string) {
+	return readJson<{ batch: EventBatch; at: string }[]>(failedKey(villagerId), []);
+}
+
+export function clearFailedBatches(villagerId: string) {
+	removeKey(failedKey(villagerId));
+}
 
 export type EventQueueOptions = {
 	send: (batch: EventBatch) => Promise<void>;
@@ -54,6 +76,7 @@ export class EventQueue {
 	setVillager(villagerId: string | null, consents: Consents) {
 		if (villagerId !== this.villagerId) {
 			this.flushOnExit();
+			this.discard();
 		}
 		this.villagerId = villagerId;
 		this.consents = { ...consents };

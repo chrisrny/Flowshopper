@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fitsVillager, formatInterval, recommend, rerank, type RecoContext } from "~/api/mockReco";
 import type { RecoEndpoint } from "~/types";
-import { catalog, histories, product } from "../fixtures";
+import { catalog, histories, product } from "~test/fixtures";
 
 const context = (overrides: Partial<RecoContext> = {}): RecoContext => ({
 	products: new Map(catalog.map((p) => [p.id, p])),

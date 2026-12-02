@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { searchProducts, sortProducts, words } from "~/lib/search";
-import { catalog } from "../fixtures";
+import { catalog } from "~test/fixtures";
 
 describe("search", () => {
 	it("matches words in names first, plurals included", () => {

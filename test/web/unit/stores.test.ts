@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HttpStore } from "~/api/httpStore";
 import { MockStore } from "~/api/mockStore";
 import { ApiError } from "~/api/store";
-import { fakeFetch } from "../fixtures";
+import { fakeFetch } from "~test/fixtures";
 
 const signal = () => new AbortController().signal;
 

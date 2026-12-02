@@ -2,14 +2,14 @@ import { useState } from "react";
 import { PageTitle } from "~/components/Layout";
 import { PreferencesForm } from "~/components/PreferencesForm";
 import { useAnnounce } from "~/state/announcer";
-import { useTrack } from "~/state/events";
+import { useTrackAs } from "~/state/events";
 import { useSession, useVillager } from "~/state/session";
 
 export function ProfilePage() {
 	const villager = useVillager();
 	const { save } = useSession();
 	const announce = useAnnounce();
-	const track = useTrack();
+	const trackAs = useTrackAs();
 	const [saved, setSaved] = useState(false);
 
 	return (
@@ -22,10 +22,10 @@ export function ProfilePage() {
 				villager={villager}
 				submitLabel="Save my changes"
 				onSubmit={async (next) => {
-					await save(next);
+					const stored = await save(next);
 					setSaved(true);
 					announce("Your changes are saved.");
-					track("feature_used", { feature: "profile_saved" });
+					trackAs(stored, "feature_used", { feature: "profile_saved" });
 				}}
 			/>
 		</div>

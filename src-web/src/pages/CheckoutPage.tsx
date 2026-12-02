@@ -46,9 +46,9 @@ export function CheckoutPage() {
 		try {
 			const confirmed = await store.checkout(villager.id, cart.lines);
 			cart.clear();
-			await refreshCatalog();
 			setOrder(confirmed);
 			announce("Your order is confirmed.");
+			void refreshCatalog();
 		} catch (cause) {
 			setError(cause instanceof ApiError ? cause.message : "The payment did not go through. Nothing was charged. Please try again.");
 		} finally {

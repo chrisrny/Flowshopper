@@ -1,10 +1,11 @@
 import { defineConfig, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import { fileURLToPath } from "node:url";
+import tsconfigPaths from "vite-tsconfig-paths";
+import { resolve } from "node:path";
 
-const src = fileURLToPath(new URL("./src", import.meta.url));
-const tests = fileURLToPath(new URL("../test/web", import.meta.url));
-const anchor = fileURLToPath(new URL("./package.json", import.meta.url));
+const root = import.meta.dirname;
+const tests = resolve(root, "../test/web");
+const anchor = resolve(root, "package.json");
 
 const resolveTestDependencies: Plugin = {
 	name: "resolve-test-dependencies",
@@ -19,20 +20,21 @@ const resolveTestDependencies: Plugin = {
 };
 
 export default defineConfig({
-	plugins: [react(), resolveTestDependencies],
-	resolve: {
-		alias: { "~": src }
-	},
+	plugins: [
+		react(),
+		tsconfigPaths({ projects: ["./tsconfig.json", resolve(tests, "tsconfig.json")] }),
+		resolveTestDependencies
+	],
 	server: {
 		port: Number(process.env.WEB_PORT ?? 5173),
-		fs: { allow: [".", tests] }
+		fs: { allow: [root, tests] }
 	},
 	test: {
-		root: ".",
+		root,
 		dir: tests,
 		include: ["unit/**/*.test.{ts,tsx}"],
 		environment: "jsdom",
-		setupFiles: [`${tests}/setup.ts`],
+		setupFiles: [resolve(tests, "setup.ts")],
 		coverage: {
 			provider: "v8",
 			include: ["src/**/*.{ts,tsx}"],

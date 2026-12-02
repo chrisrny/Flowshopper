@@ -34,6 +34,8 @@ describe("recommendation client", () => {
 		expect(await rerankSafely(slow, "V-0001", ids, 20)).toEqual({ productIds: ids, requestId: null, reordered: false });
 		const tampered = storeWith({ rerank: async () => ({ request_id: "r", feature: "search", status: "ok", product_ids: ["FS-0001", "FS-0009", "FS-0003"] }) });
 		expect((await rerankSafely(tampered, "V-0001", ids, 100)).productIds).toEqual(ids);
+		const duplicated = storeWith({ rerank: async () => ({ request_id: "r", feature: "search", status: "ok", product_ids: ["FS-0001", "FS-0001", "FS-0002"] }) });
+		expect((await rerankSafely(duplicated, "V-0001", ids, 100)).productIds).toEqual(ids);
 		const good = storeWith({ rerank: async () => ({ request_id: "r-2", feature: "search", status: "ok", product_ids: ["FS-0003", "FS-0001", "FS-0002"] }) });
 		expect(await rerankSafely(good, "V-0001", ids, 100)).toEqual({ productIds: ["FS-0003", "FS-0001", "FS-0002"], requestId: "r-2", reordered: true });
 		expect((await rerankSafely(good, "V-0001", ["FS-0001"], 100)).requestId).toBeNull();

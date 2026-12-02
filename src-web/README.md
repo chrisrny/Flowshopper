@@ -45,19 +45,6 @@ npm run test:e2e
 
 `npm run test:e2e` builds the site, serves it on port 4173 and runs every journey on a desktop and a phone-sized screen. To use an installed Chrome instead of the Playwright one, set `PW_CHROMIUM_PATH=/usr/bin/google-chrome`.
 
-## Backend endpoints expected in `http` mode
+## Backend API
 
-The browser only talks to the web backend, which calls the recommendation service, checks consent and logs events for the back-office.
-
-| Method | Path | Returns |
-|---|---|---|
-| GET | `/api/catalog` | products |
-| POST | `/api/session` `{ villager_id }` | villager |
-| POST | `/api/villagers` | new villager |
-| PUT | `/api/villagers/{id}/profile` | villager (preferences sent to the recommendation service before answering) |
-| GET | `/api/recommendations/{popular,usual,buy-it-again,similar,for-you}?limit&product_id&context` | contract response |
-| POST | `/api/recommendations/rerank` `{ product_ids }` | contract response |
-| POST | `/api/checkout` `{ lines }` | order |
-| GET | `/api/villagers/{id}/data` | profile, orders, sent events |
-| POST | `/api/events` | batch in the contract envelope, plus `channel` (`reco` or `analytics`) |
-| DELETE | `/api/villagers/{id}` | 204 |
+The endpoints the frontend expects from the web backend in `http` mode are documented in #10.

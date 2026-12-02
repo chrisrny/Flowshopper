@@ -27,7 +27,7 @@ export async function rerankSafely(store: StoreApi, villagerId: string, productI
 	}
 	try {
 		const response = await withTimeout((signal) => store.rerank(villagerId, productIds, signal), timeoutMs);
-		const sameSet = response.product_ids.length === productIds.length && response.product_ids.every((id) => productIds.includes(id));
+		const sameSet = response.product_ids.length === productIds.length && new Set(response.product_ids).size === productIds.length && response.product_ids.every((id) => productIds.includes(id));
 		if (!sameSet) {
 			return { productIds, requestId: null, reordered: false };
 		}

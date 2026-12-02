@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { channelOf, EventQueue } from "~/lib/events";
+import { channelOf, clearFailedBatches, EventQueue, readFailedBatches, recordFailedBatch } from "~/lib/events";
 import type { EventBatch } from "~/types";
 
 const yes = { personalization: true, analytics: true };
@@ -104,5 +104,26 @@ describe("event queue", () => {
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(send).toHaveBeenCalledTimes(1);
 		queue.stop();
+	});
+
+	it("never sends a previous villager's events in the next session", () => {
+		const sendOnExit = vi.fn(() => false);
+		const queue = new EventQueue({ send: async () => undefined, sendOnExit, batchSize: 10, flushMs: 1000 });
+		queue.setVillager("V-0001", yes);
+		queue.track("product_view", { product_id: "FS-0001" });
+		queue.setVillager("V-0002", yes);
+		expect(sendOnExit).toHaveBeenCalledTimes(1);
+		expect(queue.size()).toBe(0);
+	});
+
+	it("keeps failed batches per villager and erases them", () => {
+		const batch = (villager: string) => ({ batch_id: "b", sent_at: "", simulated: false, channel: "reco" as const, events: [{ event_id: "e", type: "product_view" as const, villager_id: villager, timestamp: "", payload: {} }] });
+		recordFailedBatch(batch("V-0001"));
+		recordFailedBatch(batch("V-0002"));
+		recordFailedBatch({ ...batch("V-0003"), events: [] });
+		expect(readFailedBatches("V-0001")).toHaveLength(1);
+		clearFailedBatches("V-0001");
+		expect(readFailedBatches("V-0001")).toHaveLength(0);
+		expect(readFailedBatches("V-0002")).toHaveLength(1);
 	});
 });

@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { MockStore } from "~/api/mockStore";
 import { AppContent, Providers } from "~/App";
-import { fakeFetch } from "../fixtures";
+import { fakeFetch } from "~test/fixtures";
 
 function renderApp(path = "/", store = new MockStore(fakeFetch(), "/mock/")) {
 	const user = userEvent.setup();
@@ -120,6 +120,8 @@ describe("storefront", () => {
 		await user.click(screen.getByRole("checkbox", { name: "In stock only" }));
 		await user.click(screen.getByRole("button", { name: "Filters (2)" }));
 		expect(screen.getByRole("button", { name: "Filters (2)" })).toHaveAttribute("aria-expanded", "true");
+		await user.click(screen.getByRole("button", { name: "Clear all filters" }));
+		expect(await screen.findByRole("heading", { level: 2, name: "8 products" })).toBeInTheDocument();
 		await user.selectOptions(screen.getByLabelText("Sort by"), "price");
 		expect(screen.getByLabelText("Sort by")).toHaveValue("price");
 	});
@@ -171,6 +173,30 @@ describe("storefront", () => {
 		await user.click(screen.getByRole("button", { name: "Yes, erase everything" }));
 		expect(await screen.findByText("Your data has been erased, here and on the recommendation service.")).toBeInTheDocument();
 		expect(screen.getByLabelText("Your villager number")).toBeInTheDocument();
+	});
+
+	it("keeps the order confirmation when the catalog cannot be refreshed", async () => {
+		const store = new MockStore(fakeFetch(), "/mock/");
+		const { user } = renderApp("/", store);
+		await signIn(user, "V-0001");
+		await user.click(await screen.findByRole("button", { name: "Add Island Baguette 1 piece to cart" }));
+		store.loadCatalog = async () => {
+			throw new Error("offline");
+		};
+		await user.click(screen.getByRole("link", { name: /^Cart 1 item/ }));
+		await user.click(await screen.findByRole("link", { name: "Go to payment" }));
+		await user.click(await screen.findByRole("button", { name: "Pay 100 bells" }));
+		expect(await screen.findByRole("heading", { level: 1, name: "Thank you, your order is confirmed" })).toBeInTheDocument();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(screen.getByRole("heading", { level: 1, name: "Thank you, your order is confirmed" })).toBeInTheDocument();
+	});
+
+	it("records the first visit with the consent just given", async () => {
+		const store = new MockStore(fakeFetch(), "/mock/");
+		const { user } = renderApp("/", store);
+		await signIn(user, "V-0001");
+		await user.click(screen.getByRole("link", { name: /My data$/ }));
+		expect(await screen.findByText(/Used a part of the store/)).toBeInTheDocument();
 	});
 
 	it("tells the villager when the store cannot open", async () => {

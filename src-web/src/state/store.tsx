@@ -8,7 +8,7 @@ type StoreState = {
 	list: Product[];
 	status: "loading" | "ready" | "error";
 	error: string | null;
-	refreshCatalog: () => Promise<void>;
+	refreshCatalog: () => Promise<boolean>;
 };
 
 const StoreContext = createContext<StoreState | null>(null);
@@ -24,9 +24,11 @@ export function StoreProvider({ children, store: injected }: { children: ReactNo
 			setList(await api.loadCatalog());
 			setStatus("ready");
 			setError(null);
+			return true;
 		} catch (cause) {
-			setStatus("error");
+			setStatus((current) => (current === "ready" ? "ready" : "error"));
 			setError(cause instanceof Error ? cause.message : "The catalog could not be loaded");
+			return false;
 		}
 	}, []);
 
@@ -45,11 +47,7 @@ export function StoreProvider({ children, store: injected }: { children: ReactNo
 		};
 	}, [injected, load]);
 
-	const refreshCatalog = useCallback(async () => {
-		if (store) {
-			await load(store);
-		}
-	}, [store, load]);
+	const refreshCatalog = useCallback(async () => (store ? load(store) : false), [store, load]);
 
 	const value = useMemo<StoreState>(() => ({
 		store,
