@@ -284,3 +284,66 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 			class String(Base):
 				data: str; # JWT
 		```
+- #### Article Fetching
+	Note, most results will be paginated, articles are fetched in pages of 50 articles.
+	- #### [GET] `/v1/articles?page=[X]&search=[y]`
+		Get a new JWT based off a currently still working JWT
+		##### HEADERS:
+			`Authorization`: `[JWT String]` // Optional, if provided, get by-account recommendations, might be required 
+		##### QUERY:
+			`page`: `[int]` // Optional, defaults to a value of 0
+			`search`: `[str]` // Optional, defaults to nothing, returns articles that start with `[str]` (`^` regex)
+		##### RESPONSE:
+		```python
+		class Response:
+			class Articles(Response.Paginated):
+				page: int;
+				page_total: int;
+				results: int;
+				info: list[Data.Article];
+		```
+
+- #### Extra Data Types Classes used:
+	These are primarily data Literals for strings that you should be expecting.
+	- #### Article Category
+		```python
+		CATEGORY = Literal["Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"];
+		```
+	- #### Article Subcategory
+		```python
+		SUBCATEGORY = Literal["Hair & Body", "Hygiene", "Bakery", "Fruits & Vegetables", "Juices & Smoothies", "Cleaning", "Baby", "Pet", "Oral Care", "Water & Soft Drinks", "Dairy & Eggs", "Pantry", "Paper & Kitchen", "Frozen", "Snacks & Sweets", "Meat & Fish"];
+		```
+	- #### Article Allergen
+		```python
+		ALLERGEN = Literal["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "sulphites", "crustaceans", "celery", "eggs", "gluten", "fish", "nuts"];
+		```
+	- #### Article Nutriscore
+		```python
+		NUTRISCORE = Literal["A", "B", "C", "D", "E"];
+		```
+	- #### Article
+		```python
+		class Data:
+			class Article(TypedDict):
+				ID: str;
+				Name: str;
+				Brand: str;
+				Category: CATEGORY;
+				Subcategory: SUBCATEGORY;
+				Description: str;
+				Size: int;
+				Unit: str;
+				Price: int;
+				Price_Unit: float
+				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
+				Allergens: list[ALLERGEN]; # Ditto
+				Stock: int;
+				Energy: float; # KCAL
+				Fat: float; # Grams
+				Saturated: float; # Grams
+				Sugars: float; # Grams
+				Salt: float; # Grams
+				Protein: float; # Grams
+				Fiber: float; # Grams
+				Nutriscore: NUTRISCORE;
+		```
