@@ -51,22 +51,6 @@ class Response:
 
 
 
-
-
-	class User_Info(TypedDict):
-		UUID: str;
-		Name_First: str;
-		Name_Last: str;
-		Email: str;
-		Login_Last: unix_t;
-
-
-
-
-
-
-
-
 	class Paginated(TypedDict):
 		""" Base `data` key TypedDict for paginated responses.  
 		
@@ -80,6 +64,24 @@ class Response:
 		page_total: int;
 		results: int;
 		info: list[Any];
+
+
+
+
+
+	class User_Info(TypedDict):
+		UUID: str;
+		Name_First: str;
+		Name_Last: str;
+		Email: str;
+		Login_Last: unix_t;
+
+
+
+
+
+	class Articles(Paginated):
+		info: list[Data.Article];
 
 
 
