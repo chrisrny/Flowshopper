@@ -235,13 +235,13 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Response:
-			class User_Info(TypedDict):
-				UUID: str;
-				Name_First: str;
-				Name_Last: str;
-				Email: str;
-				Login_Last: unix_t;
+		class Data:
+			class User(TypedDict):
+				ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY];
+				Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
 		```
 	- #### [POST] `/v1/user/login`
 		Get a JWT to access more features.  
@@ -249,8 +249,7 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 		```python
 		class Request:
 			class User_Login(TypedDict):
-				Email: str;
-				Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
+				ID: str;
 		```
 		##### RESPONSE:
 		```python
@@ -259,31 +258,13 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 		```
 	- #### [POST] `/v1/user/register`
 		Create a new account 
-		##### BODY:
-		```python
-		class Request:
-			class User_Register(TypedDict):
-				Name_First: str;
-				Name_Last: str;
-				Email: str; # Maximumm 254 characters and must match regex
-				Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
-		```
 		##### RESPONSE:
 		```python
 		class Response:
 			class String(Base):
 				data: str; # JWT
 		```
-	- #### [POST] `/v1/user/refresh`
-		Get a new JWT based off a currently still working JWT
-		##### HEADERS:
-			`Authorization`: `[JWT String]`
-		##### RESPONSE:
-		```python
-		class Response:
-			class String(Base):
-				data: str; # JWT
-		```
+
 - #### Article Fetching
 	Note, most results will be paginated, articles are fetched in pages of 50 articles.
 	- #### [GET] `/v1/articles?page=[X]&search=[y]`
@@ -305,6 +286,10 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
+	- #### User Diet
+		```python
+		DIET = Literal["gluten_free", "vegan", "vegetarian"];
+		```
 	- #### Article Category
 		```python
 		CATEGORY = Literal["Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"];
