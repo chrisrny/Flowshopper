@@ -70,17 +70,6 @@ class Response:
 
 
 
-	class User_Info(TypedDict):
-		ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
-		Diets: list[DIET];
-		Allergies: list[ALLERGEN];
-		Categories: list[CATEGORY];
-		Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
-
-
-
-
-
 	class Articles(Paginated):
 		info: list[Data.Article];
 
@@ -93,12 +82,21 @@ class Response:
 
 class Data:
 	class User(TypedDict):
-		UUID: NotRequired[str]; # UUID stored in filename or inside JWT
-		Name_First: str;
-		Name_Last: str;
-		Email: str;
-		Password: str; # Note: NEVER sent by the server!
-		Login_Last: unix_t;
+		ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
+		Diets: list[DIET];
+		Allergies: list[ALLERGEN];
+		Categories: list[CATEGORY];
+		Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
+
+
+
+	class Order(TypedDict):
+		ID: str;
+		UID: str;
+		Date: str; # Format YYYY-MM-DD
+		Articles: dict[str, int]; # STR = Article ID | int = Quantity purchased
+
+
 
 	class Article(TypedDict): # Note: Item data is stored under `/flowshopper_resources/flowshopper_catalogue.csv`
 		ID: str;
@@ -131,11 +129,5 @@ class Data:
 
 
 class Request:
-	class User_Register(TypedDict):
-		Name_First: str;
-		Name_Last: str;
-		Email: str; # Maximumm 254 characters and must match regex
-		Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
 	class User_Login(TypedDict):
-		Email: str;
-		Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
+		ID: str;
