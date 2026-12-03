@@ -4,3 +4,6 @@
 .venv/
 __pycache__/
 .pyc
+
+# Data for Backend
+src-web/Backend/Data
