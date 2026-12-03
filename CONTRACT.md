@@ -227,6 +227,8 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 
 ## 11. Web Backend Routes
 These are the routes planned for the Backend of Flowshopper, note that due to the API being reverse proxied in NGINX, every route will have a `/api/` prefix inside the final application, however in the code of the API itself, this won't be present as this will be handled by the `root_path` option inside FastAPI.  
+Adding items to a cart is done entirely client-sided and is NOT saved in the Backend.  
+The JWT token contains a `uid` key which has a string containing the user's ID.  
 
 - #### User Account Routes
 	- #### [GET] `/v1/user/info`
@@ -243,6 +245,18 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 				Categories: list[CATEGORY];
 				Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
 		```
+	- #### [PUT] `/v1/user/info`
+		Edit user information (most specifically their preferences).  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class User(TypedDict):
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY];
+		```
 	- #### [POST] `/v1/user/login`
 		Get a JWT to access more features.  
 		##### BODY:
@@ -257,7 +271,7 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 				data: str; # JWT
 		```
 	- #### [POST] `/v1/user/register`
-		Create a new account 
+		Create a new account.  
 		##### RESPONSE:
 		```python
 		class Response:
@@ -283,6 +297,54 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 				results: int;
 				info: list[Data.Article];
 		```
+	Note, most results will be paginated, articles are fetched in pages of 50 articles.
+	- #### [GET] `/v1/article/{id}`
+		Get more precise information about a specific article.
+		##### QUERY:
+			`id`: `[str]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class Article(TypedDict): # Note: Item data is stored under `/assets/catalogue.csv`
+				ID: str;
+				Name: str;
+				Brand: str;
+				Category: CATEGORY;
+				Subcategory: SUBCATEGORY;
+				Description: str;
+				Size: int;
+				Unit: str;
+				Price: int;
+				Price_Unit: float
+				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
+				Allergens: list[ALLERGEN]; # Ditto
+				Stock: int;
+				Energy: float; # KCAL
+				Fat: float; # Grams
+				Saturated: float; # Grams
+				Sugars: float; # Grams
+				Salt: float; # Grams
+				Protein: float; # Grams
+				Fiber: float; # Grams
+				Nutriscore: NUTRISCORE;
+		```
+
+- #### Other Routes
+	- #### [POST] `/v1/checkout`
+		Buy articles
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Checkout(TypedDict):
+				Articles: list[str];
+		```
+		##### RESPONSE:
+		== TO BE DONE ==  
+		Stripe sandbox & testing documentation needs to be read, the response will likely be an URL that is redirecting the user, after the payment is done it should be redirecting to a specific OAUTH2 endpoint on the Backend server that ***HAS NOT BE DEFINED IN THIS FILE YET*** which will then dictate whenever the purchase was successful or not.
+	- #### [GET] `/v1/stripe`
+		TO BE DONE, SEE ABOVE
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
@@ -305,30 +367,4 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 	- #### Article Nutriscore
 		```python
 		NUTRISCORE = Literal["A", "B", "C", "D", "E"];
-		```
-	- #### Article
-		```python
-		class Data:
-			class Article(TypedDict):
-				ID: str;
-				Name: str;
-				Brand: str;
-				Category: CATEGORY;
-				Subcategory: SUBCATEGORY;
-				Description: str;
-				Size: int;
-				Unit: str;
-				Price: int;
-				Price_Unit: float
-				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
-				Allergens: list[ALLERGEN]; # Ditto
-				Stock: int;
-				Energy: float; # KCAL
-				Fat: float; # Grams
-				Saturated: float; # Grams
-				Sugars: float; # Grams
-				Salt: float; # Grams
-				Protein: float; # Grams
-				Fiber: float; # Grams
-				Nutriscore: NUTRISCORE;
 		```
