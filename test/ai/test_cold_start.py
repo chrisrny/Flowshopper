@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from discovery.cold_start import ColdStartRecommender
+from discovery.cold_start import ColdStartRecommender, ProfileNeighborsRecommender
 from evaluation import evaluate
 from evaluation.split import temporal_split
 
@@ -65,3 +65,39 @@ def test_evaluates_on_a_real_cold_start_case():
 	result = evaluate(ColdStartRecommender(), split, CATALOG, USERS, ks=(1,), users_to_eval=["V-NEW"])
 	assert result.per_user["segment"].iloc[0] == "0 (cold start)"
 	assert result.per_user["precision"].iloc[0] == 1.0
+
+
+PROFILE_USERS = pd.DataFrame([
+	{"user_id": "V-1", "declared_diets": "vegan", "declared_allergens": "", "favorite_categories": ""},
+	{"user_id": "V-2", "declared_diets": "", "declared_allergens": "", "favorite_categories": "Bakery"},
+	{"user_id": "V-NEW", "declared_diets": "", "declared_allergens": "", "favorite_categories": ""},
+	{"user_id": "V-VEGAN", "declared_diets": "vegan", "declared_allergens": "", "favorite_categories": ""},
+])
+
+
+def profile_model():
+	return ProfileNeighborsRecommender().fit(TRAIN, CATALOG, PROFILE_USERS)
+
+
+def test_neighbors_with_the_same_profile_come_first():
+	assert profile_model().recommend("V-VEGAN", 2) == ["P-001", "P-003"]
+
+
+def test_villager_without_declared_profile_gets_popular_products():
+	assert profile_model().recommend("V-NEW", 2) == ["P-001", "P-002"]
+
+
+def test_unknown_villager_gets_popular_products():
+	assert profile_model().recommend("V-404", 2) == ["P-001", "P-002"]
+
+
+def test_own_history_is_not_used():
+	assert profile_model().recommend("V-1", 2) == ["P-001", "P-002"]
+
+
+def test_neighbor_reasons():
+	assert profile_model().recommend_with_reasons("V-VEGAN", 3) == [
+		("P-001", "Popular with villagers who share your preferences"),
+		("P-003", "Popular with villagers who share your preferences"),
+		("P-002", "Popular with other villagers"),
+	]
