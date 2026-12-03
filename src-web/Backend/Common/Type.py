@@ -12,6 +12,7 @@ from typing import Any, TypedDict, NotRequired, Literal, TypeAlias;
 CATEGORY = Literal["Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"];
 SUBCATEGORY = Literal["Hair & Body", "Hygiene", "Bakery", "Fruits & Vegetables", "Juices & Smoothies", "Cleaning", "Baby", "Pet", "Oral Care", "Water & Soft Drinks", "Dairy & Eggs", "Pantry", "Paper & Kitchen", "Frozen", "Snacks & Sweets", "Meat & Fish"];
 ALLERGEN = Literal["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "sulphites", "crustaceans", "celery", "eggs", "gluten", "fish", "nuts"];
+DIET = Literal["gluten_free", "vegan", "vegetarian"];
 NUTRISCORE = Literal["A", "B", "C", "D", "E"];
 
 
@@ -70,11 +71,11 @@ class Response:
 
 
 	class User_Info(TypedDict):
-		UUID: str;
-		Name_First: str;
-		Name_Last: str;
-		Email: str;
-		Login_Last: unix_t;
+		ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
+		Diets: list[DIET];
+		Allergies: list[ALLERGEN];
+		Categories: list[CATEGORY];
+		Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
 
 
 
