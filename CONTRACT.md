@@ -341,17 +341,17 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Size: int;
 				Unit: str;
 				Price: int;
-				Price_Unit: float
+				Price_Unit: float;
 				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
 				Allergens: list[ALLERGEN]; # Ditto
 				Stock: int;
-				Energy: float; # KCAL
-				Fat: float; # Grams
-				Saturated: float; # Grams
-				Sugars: float; # Grams
-				Salt: float; # Grams
-				Protein: float; # Grams
-				Fiber: float; # Grams
+				Energy: float | None; # KCAL
+				Fat: float | None; # Grams
+				Saturated: float | None; # Grams
+				Sugars: float | None; # Grams
+				Salt: float | None; # Grams
+				Protein: float | None; # Grams
+				Fiber: float | None; # Grams
 				Nutriscore: NUTRISCORE;
 		```
 
