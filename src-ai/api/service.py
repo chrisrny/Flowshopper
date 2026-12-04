@@ -7,9 +7,9 @@ import time
 import uuid
 
 from buy_again import BuyAgainClassifier
-from discovery.cold_start import ColdStartRecommender
+from discovery.cold_start import ProfileNeighborsRecommender
 from discovery.hybrid import HybridForYouRecommender
-from discovery.similar import TfidfSimilarProducts
+from discovery.similar import FeatureSimilarProducts
 from evaluation import load_catalog, load_orders, load_users
 from safety import AllergenFilter, parse_allergens
 from usual import FrequencyRecommender, TrendingRecommender
@@ -91,9 +91,9 @@ class RecoService:
 		self.trending = TrendingRecommender(TRENDING_DAYS).fit(*args)
 		self.usual_model = FrequencyRecommender(USUAL_HALF_LIFE_DAYS).fit(*args)
 		self.buy_again = BuyAgainClassifier("boosting").fit(*args)
-		self.cold_start = ColdStartRecommender().fit(*args)
+		self.cold_start = ProfileNeighborsRecommender().fit(*args)
 		self.for_you_model = HybridForYouRecommender(FOR_YOU_WEIGHT).fit(*args)
-		self.similar = TfidfSimilarProducts().fit(catalog)
+		self.similar = FeatureSimilarProducts().fit(catalog)
 		self.load_seconds = time.perf_counter() - start
 
 	def _limit(self, limit, villager_id=None):
@@ -258,7 +258,11 @@ class RecoService:
 		preferences = self._parse_preferences(body)
 		self.allergens.set_allergens(villager_id, preferences["allergens"])
 		self.diets[villager_id] = set(preferences["diets"])
-		self.cold_start.user_categories[villager_id] = preferences["favorite_categories"]
+		self.cold_start.profiles[villager_id] = {
+			f"{prefix}:{value}"
+			for prefix, key in (("diet", "diets"), ("allergen", "allergens"), ("category", "favorite_categories"))
+			for value in preferences[key]
+		}
 		self.consent[villager_id] = preferences["personalization_consent"]
 		self.max_suggestions[villager_id] = preferences["max_suggestions"]
 		return preferences
@@ -267,7 +271,7 @@ class RecoService:
 		villager_id = self._villager(villager_id)
 		self.villagers.discard(villager_id)
 		self.erased.add(villager_id)
-		for state in (self.diets, self.consent, self.max_suggestions, self.allergens.villager_allergens, self.cold_start.user_categories, self.dismissed):
+		for state in (self.diets, self.consent, self.max_suggestions, self.allergens.villager_allergens, self.cold_start.profiles, self.dismissed):
 			state.pop(villager_id, None)
 		self.paid_orders = {o: order for o, order in self.paid_orders.items() if order["villager_id"] != villager_id}
 

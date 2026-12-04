@@ -25,6 +25,15 @@ def main():
 		table, results = compare(models, split, catalog, users)
 		print("\nTest results:")
 		print(table.to_string(index=False))
+
+		popular = set(models[0].recommend(sorted(split.test_baskets)[0], 5))
+		overlaps = []
+		for model in models:
+			shares = [len(popular & set(model.recommend(u, 5))) / 5 for u in split.test_baskets]
+			overlaps.append({"model": model.name, "popularity_overlap@5": sum(shares) / len(shares)})
+		summary = table[table["k"] == 5][["model", "coverage"]].merge(pd.DataFrame(overlaps), on="model")
+		print("\nCatalog coverage and overlap with the popularity top-5 (k = 5):")
+		print(summary.to_string(index=False))
 		print(f"\nBy profile ({results[-1].name}, k = 5):")
 		print(results[-1].by_segment(5).to_string(index=False))
 
