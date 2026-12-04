@@ -246,6 +246,15 @@ def test_feature_custom_weights_change_ranking():
 	assert category_first.recommend("P-001")[0] == "P-003"
 
 
+def test_feature_reason_says_department_when_only_the_category_matches():
+	catalog = pd.DataFrame([
+		product("P-001", "Acme Alpha 1 kg", description="alpha tea"),
+		product("P-002", "Acme Beta 1 kg", description="alpha tea", subcategory="Other"),
+	])
+	reason = FeatureSimilarProducts().fit(catalog).recommend_details("P-001")[0]["reason"]
+	assert reason == "Similar description, similar unit price and same department"
+
+
 @pytest.mark.parametrize("weights", [
 	{"text": 1},
 	{"text": 0, "subcategory": 1, "unit_price": 1, "labels": 1, "nutrition": 1},
