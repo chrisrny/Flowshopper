@@ -88,6 +88,14 @@ def test_preferences_updated_is_applied_like_put_preferences(service):
 	assert service.for_you(v)["status"] == "fallback_popular"
 
 
+def test_new_villager_gets_what_villagers_with_the_same_profile_buy(service):
+	v = new_villager(service, "V-EV-PROFILE")
+	assert {i["reason"] for i in service.for_you(v)["items"]} == {"Popular with other villagers"}
+	category = next(c for c in service.users["favorite_categories"] if c).split("|")[0]
+	send(service, event("preferences_updated", {"favorite_categories": [category]}, villager_id=v))
+	assert "Popular with villagers who share your preferences" in {i["reason"] for i in service.for_you(v)["items"]}
+
+
 def test_dismissed_product_is_never_recommended_again(service):
 	first = service.usual("V-0002")["items"][0]["product_id"]
 	send(service, event("reco_dismissed", {"feature": "usual", "request_id": "r-2", "product_id": first}, villager_id="V-0002"))
