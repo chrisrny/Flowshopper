@@ -13,7 +13,7 @@ CATEGORY = Literal["Beverages", "Personal Care", "Pet", "Baby", "Food", "Househo
 SUBCATEGORY = Literal["Hair & Body", "Hygiene", "Bakery", "Fruits & Vegetables", "Juices & Smoothies", "Cleaning", "Baby", "Pet", "Oral Care", "Water & Soft Drinks", "Dairy & Eggs", "Pantry", "Paper & Kitchen", "Frozen", "Snacks & Sweets", "Meat & Fish"];
 ALLERGEN = Literal["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "sulphites", "crustaceans", "celery", "eggs", "gluten", "fish", "nuts"];
 DIET = Literal["gluten_free", "vegan", "vegetarian"];
-NUTRISCORE = Literal["A", "B", "C", "D", "E"];
+NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
 
 
 
@@ -75,6 +75,12 @@ class Response:
 
 
 
+	class My_Data(TypedDict):
+		User: Data.User; # same as [GET] /v1/user/info, consents included
+		Sent_To_Recommendation: dict; # declared preferences and events sent to the recommendation service (section 4)
+
+
+
 
 
 
@@ -85,8 +91,10 @@ class Data:
 		ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
 		Diets: list[DIET];
 		Allergies: list[ALLERGEN];
-		Categories: list[CATEGORY];
+		Categories: list[CATEGORY | SUBCATEGORY];
 		Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
+		Consent_Personalization: bool; # personalized suggestions + events sent to the recommendation service
+		Consent_Analytics: bool; # product analytics
 
 
 
@@ -112,13 +120,13 @@ class Data:
 		Labels: list[str]; # NOTE: CSV has it stored separated by `|`
 		Allergens: list[ALLERGEN]; # Ditto
 		Stock: int;
-		Energy: float; # KCAL
-		Fat: float; # Grams
-		Saturated: float; # Grams
-		Sugars: float; # Grams
-		Salt: float; # Grams
-		Protein: float; # Grams
-		Fiber: float; # Grams
+		Energy: float | None; # KCAL
+		Fat: float | None; # Grams
+		Saturated: float | None; # Grams
+		Sugars: float | None; # Grams
+		Salt: float | None; # Grams
+		Protein: float | None; # Grams
+		Fiber: float | None; # Grams
 		Nutriscore: NUTRISCORE;
 
 
