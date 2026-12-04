@@ -239,7 +239,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Data:
+		class Response:
 			class User(TypedDict):
 				ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
 				Diets: list[DIET];
@@ -253,7 +253,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Data:
+		class Response:
 			class User(TypedDict):
 				Diets: list[DIET];
 				Allergies: list[ALLERGEN];
@@ -286,12 +286,16 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Data:
-			class User_Data(TypedDict):
-				User: Data.User;
-				Orders: list[Data.Order]; # Orders placed on the site, newest first
-				Past_Orders: int; # Number of orders in the provided purchase history
-				Events: list[Data.Event_Log]; # Event batches received for this user, newest first (at most 100)
+		class Response:
+			class User(TypedDict):
+				ID: str;
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY | SUBCATEGORY];
+				Orders: list[str];
+				Consent_Personalization: bool;
+				Consent_Analytics: bool;
+				Telemetry: Telemetry; # See Extra Data Types
 		```
 	- #### [DELETE] `/v1/user/info`
 		Erase the user: preferences, orders placed on the site, events, then `DELETE /villagers/{villager_id}` on the recommendation service (section 6, Erasure). The JWT stops working.  
@@ -426,6 +430,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Protein: float; # Grams
 				Fiber: float; # Grams
 				Nutriscore: NUTRISCORE;
+				Similar: list[RecoEvent]; # Other articles, received from reco system.
 		```
 
 - #### Other Routes
@@ -446,6 +451,46 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		Stripe sandbox & testing documentation needs to be read, the response will likely be an URL that is redirecting the user, after the payment is done it should be redirecting to a specific OAUTH2 endpoint on the Backend server that ***HAS NOT BE DEFINED IN THIS FILE YET*** which will then dictate whenever the purchase was successful or not.
 	- #### [GET] `/v1/stripe`
 		TO BE DONE, SEE ABOVE
+	- #### [GET] `/v1/order/{ID}`
+		Get user information.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### QUERY:
+			`ID`: `[str]` // "O-XXXXXX" format
+		##### RESPONSE:
+		```python
+		class Data:
+			class Order(TypedDict):
+				ID: str; # "O-XXXXXX"
+				UID: str; # "U-XXXX"
+				Date: str; # "YYYY-MM-DD"
+				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
+		```
+	- #### [POST] `/v1/telemetry`
+		Add a new telemetry event for the user
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Telemetry(TypedDict):
+				Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
+				Data: str; # Either article id, or search query depending on value of Event.
+				Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None
+		```
+	- #### [GET] `/v1/recommendations`
+		All user-specific recommendations
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Response:
+			class Recommendations(TypedDict):
+				MOST_BOUGHT_ISLAND: list[RecoEvent];
+				MOST_BOUGHT_VILLAGER: list[RecoEvent];
+				BUY_IT_AGAIN: list[RecoEvent];
+				FOR_YOU: list[RecoEvent];
+		```
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
@@ -467,37 +512,22 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```
 	- #### Article Nutriscore
 		```python
-		NUTRISCORE = Literal["A", "B", "C", "D", "E"];
+		NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
 		```
-	- #### Recommendation feature and status
+	- #### User Telemetry for Recommendation System
 		```python
-		FEATURE = Literal["popular", "usual", "buy_it_again", "similar", "replace", "for_you", "cold_start", "search"];
-		RECO_STATUS = Literal["ok", "empty_not_enough_history", "empty_low_confidence", "fallback_popular"];
+		class Telemetry(TypedDict):
+			CART_ADD: list[RecoEvent]; 
+			CART_REMOVE: list[RecoEvent];
+			SEARCH: list[RecoEvent];
+			CLICK_RECOMMEND: list[RecoEvent];
+			CLICK_ARTICLE: list[RecoEvent];
+			DISMISS: list[RecoEvent];
 		```
-	- #### Order
+	- #### Telemetry for Recommendation System
 		```python
-		class Data:
-			class Order(TypedDict):
-				ID: str; # Format O-XXXXXX
-				Date: str; # ISO 8601
-				Articles: list[Data.Order_Line];
-				Total: int; # Bells
-			class Order_Line(TypedDict):
-				ID: str; # Article ID
-				Quantity: int;
-				Price: int; # Unit price in bells at the time of the order
-		```
-	- #### Event and event log
-		```python
-		class Data:
-			class Event(TypedDict): # Section 4
-				event_id: str;
-				type: str; # Event names of section 4, plus "feature_used" on the "analytics" channel
-				villager_id: str; # Overwritten by the backend from the JWT
-				timestamp: str; # ISO 8601
-				payload: dict;
-			class Event_Log(TypedDict):
-				Batch: Request.Event_Batch;
-				Result: Literal["accepted", "failed"];
-				At: str; # ISO 8601, when the backend received it
+		class RecoEvent(TypedDict):
+			Data: str; # Either article id, or search query depending on value of Event.
+			Reason: str | None;
+			Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
 		```
