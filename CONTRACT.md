@@ -404,6 +404,19 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
 				Data: str; # Either article id, or search query depending on value of Event.
 		```
+	- #### [GET] `/v1/recommendations`
+		All user-specific recommendations
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Response:
+			class Recommendations(TypedDict):
+				MOST_BOUGHT_ISLAND: list[str];
+				MOST_BOUGHT_VILLAGER: list[str];
+				BUY_IT_AGAIN: list[str];
+				FOR_YOU: list[str];
+		```
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
