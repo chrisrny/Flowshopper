@@ -87,7 +87,7 @@ The model in bold is the one used by the service.
 |---|---|---|
 | Popular on the island | popularity 0.165, **trending 30 days 0.169** | Same score; trending follows what sells now. |
 | Your usual products | popularity 0.165, frequency 0.770, **frequency + recency (60 days) 0.792** | Villagers buy the same products again; recency adds a little. |
-| Buy it again | frequency 0.770, logistic regression 0.788, **gradient boosting 0.804** (AUC 0.911 vs 0.871) | Best on both the ranking and the classification metrics. |
+| Buy it again | frequency 0.770, logistic regression 0.788, **gradient boosting 0.804** (AUC 0.911 vs 0.871) | Best on both the ranking and the classification metrics; stays quiet below a probability of 0.5. |
 | Similar products | same subcategory, TF-IDF on texts, **weighted features** | See below: no purchase history, so other metrics. |
 | Picked for you | popular not bought 0.013, content 0.018, item-to-item 0.021, **hybrid 0.024** | Best of the discovery models, almost 2× the fair baseline. |
 | Cold start | on all test villagers treated as new: popularity 0.165, favorite categories 0.166, **profile neighbors 0.217** | Best on 934 villagers; on the 52 real new villagers all are equal. |
@@ -102,6 +102,8 @@ bought 3 at a time does not count 3 times. A purchase loses half its weight ever
 Details in [buy_again/README.md](buy_again/README.md). Training examples are built inside the train set
 (features before an inner cutoff, label = next basket), so no feature sees the future. Classes are imbalanced
 (29 % bought again), which is why AUC and average precision are reported next to Precision@5.
+The predicted probabilities are calibrated (checked on the validation split), so the service only suggests a
+product with a probability of at least 0.5, and returns an empty list (`empty_low_confidence`) when none passes.
 
 ### Similar products
 

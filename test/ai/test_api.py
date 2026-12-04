@@ -84,6 +84,14 @@ def test_buy_it_again_only_bought_products(client, service):
 	assert items and {item["product_id"] for item in items} <= bought
 
 
+def test_buy_it_again_stays_quiet_when_unsure(client, service, monkeypatch):
+	items = get(client, "buy-it-again", villager_id="V-0001", limit=10).json()["items"]
+	assert all(item["score"] >= service.buy_again.min_probability == 0.5 for item in items)
+	monkeypatch.setitem(service.buy_again.user_ranking, "V-0001", [])  # no product above the threshold
+	body = get(client, "buy-it-again", villager_id="V-0001").json()
+	assert body["status"] == "empty_low_confidence" and body["items"] == []
+
+
 def test_new_villager(client):
 	assert client.post("/villagers", json={"villager_id": "V-NEW"}).status_code == 201
 	assert client.post("/villagers", json={"villager_id": "V-NEW"}).status_code == 200

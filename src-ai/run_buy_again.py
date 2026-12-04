@@ -5,8 +5,9 @@ Usage (from the repository root):
 """
 import pandas as pd
 
-from buy_again import BuyAgainClassifier, classification_scores, test_examples
+from buy_again import MIN_PROBABILITY, BuyAgainClassifier, calibration_table, classification_scores, test_examples
 from evaluation import compare, load_catalog, load_orders, load_users, temporal_split
+from evaluation.split import validation_split
 from usual import FrequencyRecommender
 
 
@@ -35,6 +36,37 @@ def main():
 		print(table.to_string(index=False))
 		print(f"\nBy profile ({models[3].name}, k = 5):")
 		print(results[3].by_segment(5).to_string(index=False))
+
+	# Confidence: the threshold relies on calibrated probabilities, checked on the validation split only.
+	validation = validation_split(split.train)
+	model = BuyAgainClassifier("boosting").fit(validation.train, catalog, users)
+	val_examples = test_examples(validation)
+	calibration = calibration_table(model.predict_proba(val_examples), val_examples["label"])
+
+	# Effect of the threshold used by the service, on the test set.
+	quiet = BuyAgainClassifier("boosting", MIN_PROBABILITY)
+	quiet_table, _ = compare([quiet], split, catalog, users, ks=(5,))
+	with_history = [u for u in split.test_baskets if split.n_train_orders.get(u, 0) > 0]
+	rows = []
+	for model in (models[3], quiet):
+		lists = {u: model.recommend(u, 5) for u in with_history}
+		shown = sum(len(recs) for recs in lists.values())
+		hits = sum(len(set(recs) & split.test_baskets[u]) for u, recs in lists.items())
+		rows.append({
+			"model": model.name,
+			"products_shown": shown / len(lists),
+			"shown_and_bought": hits / shown,
+			"short_lists": sum(len(recs) < 5 for recs in lists.values()) / len(lists),
+			"empty_lists": sum(not recs for recs in lists.values()) / len(lists),
+		})
+
+	with pd.option_context("display.width", 140, "display.float_format", "{:.4f}".format):
+		print("\nCalibration (validation split): share bought again by predicted probability")
+		print(calibration.to_string(index=False))
+		print(f"\nThreshold {MIN_PROBABILITY} (shared protocol, k = 5; Precision@k still divides by 5):")
+		print(quiet_table.to_string(index=False))
+		print(f"\nWhat the {len(with_history)} test villagers with a history see (k = 5):")
+		print(pd.DataFrame(rows).to_string(index=False))
 
 	example = sorted(split.test_baskets)[0]
 	print(f"\nExample for {example}:")

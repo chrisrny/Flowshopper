@@ -13,7 +13,7 @@ Loading takes about 20 s; until then routes answer `503 model_not_loaded` and `G
 |---|---|---|
 | `/recommendations/popular` | Trending, last 30 days | |
 | `/recommendations/usual` | Frequency + recency (half-life 60 days) | cold start, `fallback_popular` |
-| `/recommendations/buy-it-again` | Gradient boosting | `empty_not_enough_history` |
+| `/recommendations/buy-it-again` | Gradient boosting, only products with a probability of at least 0.5 (else `empty_low_confidence`) | `empty_not_enough_history` |
 | `/recommendations/for-you` | Hybrid item-to-item + content (0.5) | cold start, `fallback_popular` |
 | `/recommendations/similar` | Text, category, unit price, labels and nutriscore, without other formats of the same product | |
 | `POST /recommendations/rerank` | Usual products first | order unchanged |
