@@ -7,7 +7,22 @@ import pandas as pd
 
 from discovery.for_you import ItemToItemRecommender
 from discovery.hybrid import ContentRecommender, HybridForYouRecommender, tune_weight
-from evaluation import PopularityRecommender, compare, load_catalog, load_orders, load_users, temporal_split
+from evaluation import PopularityRecommender, Recommender, compare, load_catalog, load_orders, load_users, temporal_split
+
+
+class NotBoughtPopularityRecommender(Recommender):
+	"""Fair baseline for discovery: the most popular products the villager has never bought."""
+
+	name = "popularity_not_bought"
+
+	def fit(self, train, catalog, users):
+		self.popularity = PopularityRecommender().fit(train, catalog, users)
+		self.purchases = {user_id: set(products) for user_id, products in train.groupby("user_id")["product_id"]}
+		return self
+
+	def recommend(self, user_id, k):
+		purchases = self.purchases.get(user_id, set())
+		return [product_id for product_id in self.popularity.ranking if product_id not in purchases][:k]
 
 
 def main():
@@ -21,7 +36,7 @@ def main():
 		print(validation[["weight", "precision", "recall", "ndcg", "hit_rate"]].to_string(index=False))
 		print(f"Chosen weight: {best}")
 
-		models = [PopularityRecommender(), ItemToItemRecommender(), ContentRecommender(), HybridForYouRecommender(best)]
+		models = [PopularityRecommender(), NotBoughtPopularityRecommender(), ItemToItemRecommender(), ContentRecommender(), HybridForYouRecommender(best)]
 		table, results = compare(models, split, catalog, users)
 		print("\nTest results:")
 		print(table.to_string(index=False))

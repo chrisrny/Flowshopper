@@ -3,7 +3,7 @@ import math
 import pandas as pd
 import pytest
 
-from buy_again import BuyAgainClassifier, add_labels, build_candidates, classification_scores, training_set
+from buy_again import BuyAgainClassifier, add_labels, build_candidates, calibration_table, classification_scores, training_set
 from evaluation import evaluate
 from evaluation.split import temporal_split
 
@@ -70,6 +70,8 @@ def test_training_set_stays_inside_train():
 def test_unknown_kind():
 	with pytest.raises(ValueError):
 		BuyAgainClassifier("magic")
+	with pytest.raises(ValueError):
+		BuyAgainClassifier("boosting", min_probability=1)
 
 
 @pytest.mark.parametrize("kind", ["logistic", "boosting"])
@@ -95,3 +97,19 @@ def test_classification_scores():
 	scores = classification_scores([0.9, 0.8, 0.2, 0.1], [1, 1, 0, 0])
 	assert scores["auc"] == 1.0 and scores["average_precision"] == 1.0
 	assert classification_scores([0.1, 0.2, 0.8, 0.9], [1, 1, 0, 0])["auc"] == 0.0
+
+
+def test_min_probability_stays_quiet():
+	model = BuyAgainClassifier("logistic").fit(TRAIN, CATALOG, USERS)
+	probabilities = model.by_pair["probability"]
+	threshold = float(probabilities.loc[("V-1", "P1")])  # P1 is bought every time: kept, P2 is not
+	quiet = BuyAgainClassifier("logistic", min_probability=threshold).fit(TRAIN, CATALOG, USERS)
+	recs = quiet.recommend("V-1", 3)
+	assert recs and all(probabilities.loc[("V-1", p)] >= threshold for p in recs)
+	assert "P2" not in recs  # no popularity filling either
+	assert quiet.recommend("V-NEW", 3) == []
+
+
+def test_calibration_table():
+	table = calibration_table([0.05, 0.05, 0.95, 0.95], [0, 0, 1, 1], bins=(0, 0.5, 1))
+	assert table["bought_again"].tolist() == [0.0, 1.0] and table["pairs"].tolist() == [2, 2]

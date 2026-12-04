@@ -5,7 +5,7 @@ Evaluated with the shared protocol of `src-ai/evaluation/` (same split, same met
 
 ## Cold start
 
-Run: `python3 src-ai/run_cold_start.py` (about 1 second).
+Run: `python3 src-ai/run_cold_start.py` (about 20 seconds).
 
 | Model | Idea |
 |---|---|
@@ -84,7 +84,7 @@ Every test villager treated as new (934), since none of the models uses their hi
 
 ## Picked for you
 
-Run: `python3 src-ai/run_for_you.py` (about 30 seconds).
+Run: `python3 src-ai/run_for_you.py` (about 1 minute).
 
 | Model | Idea |
 |---|---|

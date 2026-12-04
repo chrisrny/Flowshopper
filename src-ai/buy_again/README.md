@@ -25,6 +25,18 @@ A **binary classification**: for each product a villager already bought, will it
 - A simple "overdue" rule (rank by days since last purchase / usual interval) was tried in the prototype and was clearly worse (Precision@5 0.59): being overdue only helps when combined with how often the product is bought.
 - Cold start villagers (52) get the popularity list: no gain (handled by person B).
 
+## Staying quiet
+
+The subject asks the probability to also tell "when to stay quiet". The service only suggests a product when
+its predicted probability is at least **0.5** (`MIN_PROBABILITY`), so a product it shows is more likely to be
+bought than not. If no product passes, the list is empty with the status `empty_low_confidence`, and the site shows nothing.
+
+- The threshold only makes sense if the probabilities are calibrated. On the **validation split** (never the test set),
+  the share of products really bought again closely matches the predicted probability in every bin: 0.48 bought for
+  0.45 predicted, 0.58 for 0.55, 0.87 for 0.85. So 0.5 means "more likely yes than no", without tuning.
+- Effect on the 882 test villagers with a history: 4.94 products shown instead of 5, 85.3 % of them bought
+  (84.8 % without threshold), 1.8 % of the lists are shorter than 5 and 0.8 % are empty.
+
 ## Reasons
 
 `recommend_with_reasons(user_id, k)` returns `(product_id, reason)` pairs (at most 80 characters):
@@ -38,6 +50,6 @@ Days are counted up to the day after the last order the model was trained on. Th
 
 ```
 pip install -r src-ai/requirements.txt
-python3 src-ai/run_buy_again.py      # about 5 seconds
+python3 src-ai/run_buy_again.py      # about 15 seconds
 python3 -m pytest test/ai
 ```

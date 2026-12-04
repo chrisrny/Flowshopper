@@ -2,7 +2,9 @@
 
 The model predicts, for each product the villager already bought, the
 probability that it is in their next basket, then recommends the k most
-probable ones.
+probable ones. With `min_probability`, a product is only suggested when
+the model believes it is in the next basket: suggesting nothing is better
+than suggesting the wrong thing.
 
 No leakage: fit(train) never looks after the end of `train`. It cuts its
 own train set one month before its end (inner cutoff): features are
@@ -21,6 +23,9 @@ from evaluation import PopularityRecommender, Recommender, temporal_split
 from .features import FEATURES, add_labels, build_candidates
 
 INNER_WINDOW_DAYS = 31
+# Used by the service. The probabilities are calibrated (checked on the validation
+# split, see README): below 0.5 the product is more likely not to be bought.
+MIN_PROBABILITY = 0.5
 
 
 def _days(n):
@@ -44,10 +49,13 @@ def training_set(train, window_days=INNER_WINDOW_DAYS):
 
 class BuyAgainClassifier(Recommender):
 
-	def __init__(self, kind="boosting"):
+	def __init__(self, kind="boosting", min_probability=0.0):
 		make_classifier(kind)  # fails early on an unknown kind
+		if not 0 <= min_probability < 1:
+			raise ValueError("min_probability must be in [0, 1)")
 		self.kind = kind
-		self.name = f"buy_again_{kind}"
+		self.min_probability = min_probability
+		self.name = f"buy_again_{kind}" + (f"_min{min_probability:g}" if min_probability else "")
 
 	def fit(self, train, catalog, users):
 		examples = training_set(train)
@@ -58,7 +66,8 @@ class BuyAgainClassifier(Recommender):
 		self.candidates = build_candidates(train)
 		self.candidates["probability"] = self.predict_proba(self.candidates)
 		ranked = self.candidates.sort_values(["user_id", "probability", "product_id"], ascending=[True, False, True])
-		self.user_ranking = {u: g["product_id"].tolist() for u, g in ranked.groupby("user_id")}
+		confident = ranked[ranked["probability"] >= self.min_probability]
+		self.user_ranking = {u: g["product_id"].tolist() for u, g in confident.groupby("user_id")}
 		self.by_pair = ranked.set_index(["user_id", "product_id"])
 		self.popularity = PopularityRecommender().fit(train, catalog, users)
 		return self
@@ -68,6 +77,8 @@ class BuyAgainClassifier(Recommender):
 
 	def recommend(self, user_id, k):
 		recs = self.user_ranking.get(user_id, [])[:k]
+		if self.min_probability:
+			return recs  # stay quiet instead of filling with products the model does not believe in
 		if len(recs) < k:
 			seen = set(recs)
 			recs = recs + [p for p in self.popularity.ranking if p not in seen][:k - len(recs)]

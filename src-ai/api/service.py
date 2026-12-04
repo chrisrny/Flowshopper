@@ -6,7 +6,7 @@ villager (safety/), no out-of-stock product, and only popular products without p
 import time
 import uuid
 
-from buy_again import BuyAgainClassifier
+from buy_again import MIN_PROBABILITY, BuyAgainClassifier
 from discovery.cold_start import ProfileNeighborsRecommender
 from discovery.hybrid import HybridForYouRecommender
 from discovery.similar import FeatureSimilarProducts
@@ -90,7 +90,7 @@ class RecoService:
 		self.allergens = AllergenFilter(catalog, users)
 		self.trending = TrendingRecommender(TRENDING_DAYS).fit(*args)
 		self.usual_model = FrequencyRecommender(USUAL_HALF_LIFE_DAYS).fit(*args)
-		self.buy_again = BuyAgainClassifier("boosting").fit(*args)
+		self.buy_again = BuyAgainClassifier("boosting", MIN_PROBABILITY).fit(*args)
 		self.cold_start = ProfileNeighborsRecommender().fit(*args)
 		self.for_you_model = HybridForYouRecommender(FOR_YOU_WEIGHT).fit(*args)
 		self.similar = FeatureSimilarProducts().fit(catalog)
