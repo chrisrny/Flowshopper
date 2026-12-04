@@ -1,0 +1,210 @@
+@media (max-width: 64rem) {
+	.product-layout {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-areas: "media media" "info buy" "details details";
+	}
+
+	.product-hero-tile {
+		height: 16rem;
+	}
+
+	.cart-layout {
+		grid-template-columns: 1fr;
+	}
+
+	.cart-summary {
+		position: static;
+	}
+
+	.hero-art {
+		opacity: 0.35;
+	}
+}
+
+@media (max-width: 40rem) {
+	h1 {
+		font-size: 1.5rem;
+	}
+
+	main {
+		padding: 1rem 0.75rem 6rem;
+	}
+
+	.header-row {
+		padding: 0.5rem 0.75rem;
+	}
+
+	.brand {
+		font-size: 1.3rem;
+	}
+
+	.header-search {
+		order: 3;
+		flex-basis: 100%;
+	}
+
+	.header-search-aisle {
+		max-width: 6.5rem;
+	}
+
+	.account-nav {
+		margin-left: auto;
+	}
+
+	.header-link-small,
+	.header-cart-total {
+		display: none;
+	}
+
+	.aisle-bar ul {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		padding: 0 0.5rem;
+	}
+
+	.aisle-bar li {
+		flex-shrink: 0;
+	}
+
+	.aisle-bar-end {
+		margin-left: 0;
+	}
+
+	.home {
+		margin: -1rem -0.75rem 0;
+	}
+
+	.hero-inner {
+		padding: 1.25rem 1rem 6.5rem;
+	}
+
+	.hero-title {
+		font-size: 1.7rem;
+	}
+
+	.hero-art {
+		display: none;
+	}
+
+	.home-body {
+		padding: 0 0.75rem;
+		margin-top: -5rem;
+	}
+
+	.mini-row,
+	.product-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.mini-tile,
+	.product-card-tile {
+		height: 7.5rem;
+	}
+
+	.product-card-actions {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.product-layout {
+		grid-template-columns: 1fr;
+		grid-template-areas: "media" "info" "buy" "details";
+	}
+
+	.product-hero-tile {
+		height: 12rem;
+	}
+
+	.filters-toggle {
+		display: inline-flex;
+	}
+
+	.filters-side {
+		display: none;
+		max-width: none;
+		flex-basis: 100%;
+	}
+
+	.filters-side.is-open {
+		display: block;
+	}
+
+	.results-sort {
+		margin-left: 0;
+	}
+
+	.cart-line-side {
+		width: 100%;
+		justify-content: space-between;
+	}
+
+	.facts {
+		grid-template-columns: 1fr;
+		gap: 0.15rem;
+	}
+
+	.facts dd {
+		margin-bottom: 0.5rem;
+	}
+
+	.card,
+	.panel {
+		padding: 0.9rem;
+	}
+
+	.bottom-bars {
+		bottom: 0.75rem;
+	}
+
+	.cart-bar {
+		min-height: 3.5rem;
+		border-radius: 1.75rem;
+		background: var(--ink);
+		color: #ffffff;
+		text-decoration: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.35rem 0.4rem 0.35rem 1.1rem;
+		font-weight: 700;
+	}
+
+	.cart-bar > span:first-child {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.cart-bar svg {
+		width: 1.4rem;
+		height: 1.4rem;
+	}
+
+	.cart-bar-action {
+		background: var(--orange);
+		color: var(--ink);
+		border-radius: 1.4rem;
+		padding: 0.6rem 1rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* {
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.button,
+	.choice,
+	.card,
+	.panel,
+	.home-card,
+	.product-card,
+	.quick-add {
+		border: 0.0625rem solid CanvasText;
+	}
+}

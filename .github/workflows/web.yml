@@ -1,0 +1,41 @@
+name: Web storefront checks (typecheck, unit tests, e2e and accessibility)
+
+on:
+  pull_request:
+    branches: [main-web, main]
+    paths:
+      - "src-web/**"
+      - "test/web/**"
+      - "assets/**"
+      - ".github/workflows/web.yml"
+  push:
+    branches: [main-web]
+
+defaults:
+  run:
+    working-directory: src-web
+
+jobs:
+  storefront-checks:
+    name: Typecheck, unit tests with coverage gate, Playwright and axe
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src-web/package-lock.json
+      - run: npm ci
+      - run: npm run mock:data
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: src-web/playwright-report
+          retention-days: 7
