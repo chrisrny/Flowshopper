@@ -400,11 +400,9 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		##### BODY:
 		```python
 		class Request:
-			class Telemetry(Telemetry_Event):
+			class Telemetry(TypedDict):
 				Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
 				Data: str; # Either article id, or search query depending on value of Event.
-				Reason: str | None;
-				Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
 		```
 	- #### [GET] `/v1/recommendations`
 		All user-specific recommendations
@@ -414,10 +412,10 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```python
 		class Response:
 			class Recommendations(TypedDict):
-				MOST_BOUGHT_ISLAND: list[str];
-				MOST_BOUGHT_VILLAGER: list[str];
-				BUY_IT_AGAIN: list[str];
-				FOR_YOU: list[str];
+				MOST_BOUGHT_ISLAND: list[Recommendation];
+				MOST_BOUGHT_VILLAGER: list[Recommendation];
+				BUY_IT_AGAIN: list[Recommendation];
+				FOR_YOU: list[Recommendation];
 		```
 
 - #### Extra Data Types Classes used:
@@ -444,17 +442,17 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```
 	- #### User Telemetry for Recommendation System
 		```python
-		class Telemetry_User(TypedDict):
-			CART_ADD: list[Telemetry_Event]; 
-			CART_REMOVE: list[Telemetry_Event];
-			SEARCH: list[Telemetry_Event];
-			CLICK_RECOMMEND: list[Telemetry_Event];
-			CLICK_ARTICLE: list[Telemetry_Event];
-			DISMISS: list[Telemetry_Event];
+		class Telemetry(TypedDict):
+			CART_ADD: list[str]; 
+			CART_REMOVE: list[str];
+			SEARCH: list[str];
+			CLICK_RECOMMEND: list[str];
+			CLICK_ARTICLE: list[str];
+			DISMISS: list[str];
 		```
 	- #### Telemetry for Recommendation System
 		```python
-		class Telemetry_Event(TypedDict):
+		class Recommendation(TypedDict):
 			Data: str; # Either article id, or search query depending on value of Event.
 			Reason: str | None;
 			Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
