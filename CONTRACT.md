@@ -359,7 +359,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Protein: float | None; # Grams
 				Fiber: float | None; # Grams
 				Nutriscore: NUTRISCORE;
-				Similar: list[str]; # Other articles, received from reco system.
+				Similar: list[RecoEvent]; # Other articles, received from reco system.
 		```
 
 - #### Other Routes
