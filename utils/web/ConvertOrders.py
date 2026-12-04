@@ -3,10 +3,11 @@ from TSN_Abstracter import *;
 import csv;
 import json;
 from collections import defaultdict
+import pathlib;
 
 PATH_CSV = "assets/orders.csv";
 PATH_OUTPUT = "src-web/Backend/Data/Orders/";
-File.Path.require(PATH_OUTPUT);
+pathlib.Path(PATH_OUTPUT).mkdir(exist_ok=True); # Bug with TSNA v7 alpha.... Will be fixed later
 
 Orders = defaultdict(lambda: {"ID": None, "UID": None, "Date": None, "Articles": {}});
 
