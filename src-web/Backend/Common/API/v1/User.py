@@ -18,3 +18,11 @@ def restInfo(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Respons
 	del uJSON["Telemetry"]; # type: ignore
 
 	return uJSON;
+
+
+
+@API.get("/v1/user/data")
+def restInfo(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Data.User:
+	""" Get all user information. """
+	uJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
+	return uJSON;
