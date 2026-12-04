@@ -17,7 +17,7 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
-| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns; privacy routes (consents, "My data", account erasure) and their link to the recommendation service |
+| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns; privacy routes (consents in user info, "My data", account erasure) and their link to the recommendation service |
 | 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
@@ -246,9 +246,11 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Allergies: list[ALLERGEN];
 				Categories: list[CATEGORY];
 				Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
+				Consent_Personalization: bool; # personalized suggestions + events sent to the recommendation service
+				Consent_Analytics: bool; # product analytics
 		```
 	- #### [PUT] `/v1/user/info`
-		Edit user information (most specifically their preferences).  
+		Edit user information (most specifically their preferences and consents), at any time. The backend forwards the preferences and `Consent_Personalization` to the recommendation service (`PUT /villagers/{villager_id}/preferences`, field `personalization_consent`, section 6): when it is `false`, the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).  
 		##### HEADERS:
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
@@ -258,6 +260,8 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Diets: list[DIET];
 				Allergies: list[ALLERGEN];
 				Categories: list[CATEGORY];
+				Consent_Personalization: bool;
+				Consent_Analytics: bool;
 		```
 	- #### [POST] `/v1/user/login`
 		Get a JWT to access more features.  
@@ -282,31 +286,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```
 
 - #### Privacy Routes (GDPR)
-	Two separate consents: `Personalization` (events sent to the recommendation service, personalized suggestions) and `Analytics` (product analytics). No tracking event is sent before the matching consent. The data needed to process an order (account, cart, order, payment) does not depend on consent.
-	- #### [GET] `/v1/user/consents`
-		Get the consents of the user.  
-		##### HEADERS:
-			`Authorization`: `[JWT String]`
-		##### RESPONSE:
-		```python
-		class Data:
-			class Consents(TypedDict):
-				Personalization: bool;
-				Analytics: bool;
-		```
-	- #### [PUT] `/v1/user/consents`
-		Change the consents of the user, at any time. The backend forwards `Personalization` to the recommendation service (`PUT /villagers/{villager_id}/preferences`, field `personalization_consent`, section 6): when it is `false`, the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).  
-		##### HEADERS:
-			`Authorization`: `[JWT String]`
-		##### BODY:
-		```python
-		class Request:
-			class Consents(TypedDict):
-				Personalization: bool;
-				Analytics: bool;
-		```
-		##### RESPONSE:
-		Same as `[GET] /v1/user/consents`.
+	Two separate consents, stored with the user (`Consent_Personalization` and `Consent_Analytics` in `/v1/user/info`). No tracking event is sent before the matching consent. The data needed to process an order (account, cart, order, payment) does not depend on consent.
 	- #### [GET] `/v1/user/data`
 		"My data" page: everything the site keeps about the user, and what the recommendation system receives about them.  
 		##### HEADERS:
@@ -315,8 +295,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```python
 		class Data:
 			class My_Data(TypedDict):
-				User: Data.User; # same as [GET] /v1/user/info
-				Consents: Data.Consents;
+				User: Data.User; # same as [GET] /v1/user/info, consents included
 				Sent_To_Recommendation: dict; # declared preferences and events sent to the recommendation service (section 4)
 		```
 	- #### [DELETE] `/v1/user`
