@@ -43,9 +43,7 @@ export type User = {
 	Analytics?: boolean;
 };
 
-export type OrderLine = { ID: string; Quantity: number; Price: number };
-
-export type UserOrder = { ID: string; Date: string; Articles: OrderLine[]; Total: number };
+export type UserOrder = { ID: string; UID?: string; Date: string; Articles: Record<string, number> };
 
 export type EventLog = { Batch: EventBatch; Result: "accepted" | "failed"; At: string };
 
@@ -107,12 +105,13 @@ export function toProduct(article: Article): Product {
 	};
 }
 
-export function toOrder(order: UserOrder): Order {
+export function toOrder(order: UserOrder, prices: Map<string, number>): Order {
+	const lines = Object.entries(order.Articles ?? {}).map(([productId, quantity]) => ({ productId, quantity, unitPrice: prices.get(productId) ?? 0 }));
 	return {
 		id: order.ID,
 		date: order.Date,
-		lines: order.Articles.map((line) => ({ productId: line.ID, quantity: line.Quantity, unitPrice: line.Price })),
-		total: order.Total
+		lines,
+		total: lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
 	};
 }
 
@@ -189,9 +188,9 @@ export class HttpStore implements StoreApi {
 
 	async loadCatalog() {
 		const first = await this.request<ArticlePage>("GET", "/articles?page=0");
-		const rest = await Promise.all(Array.from({ length: Math.max(0, first.page_total - 1) }, (_, i) => this.request<ArticlePage>("GET", `/articles?page=${i + 1}`)));
+		const rest = await Promise.all(Array.from({ length: Math.max(0, (first.page_total ?? 1) - 1) }, (_, i) => this.request<ArticlePage>("GET", `/articles?page=${i + 1}`)));
 		const seen = new Set<string>();
-		const products = [first, ...rest].flatMap((page) => page.info).filter((article) => !seen.has(article.ID) && seen.add(article.ID)).map(toProduct);
+		const products = [first, ...rest].flatMap((page) => page.info ?? []).filter((article) => !seen.has(article.ID) && seen.add(article.ID)).map(toProduct);
 		this.prices = new Map(products.map((product) => [product.id, product.price]));
 		return products;
 	}
@@ -234,7 +233,15 @@ export class HttpStore implements StoreApi {
 		return this.request<RerankResponse>("POST", "/recommendations/rerank", { product_ids: productIds }, signal);
 	}
 
+	private async knownPrices() {
+		if (!this.prices.size) {
+			await this.loadCatalog();
+		}
+		return this.prices;
+	}
+
 	async checkout(_villagerId: string, lines: CartLine[]): Promise<Order> {
+		const prices = await this.knownPrices();
 		const result = await this.request<string | UserOrder | null>("POST", "/checkout", {
 			Articles: lines.flatMap((line) => Array.from({ length: line.quantity }, () => line.productId))
 		});
@@ -243,9 +250,9 @@ export class HttpStore implements StoreApi {
 			return new Promise<Order>(() => undefined);
 		}
 		if (result && typeof result === "object") {
-			return toOrder(result);
+			return toOrder(result, prices);
 		}
-		const orderLines = lines.map((line) => ({ productId: line.productId, quantity: line.quantity, unitPrice: this.prices.get(line.productId) ?? 0 }));
+		const orderLines = lines.map((line) => ({ productId: line.productId, quantity: line.quantity, unitPrice: prices.get(line.productId) ?? 0 }));
 		return {
 			id: typeof result === "string" ? result : `O-${Date.now().toString(36).toUpperCase()}`,
 			date: new Date().toISOString(),
@@ -255,10 +262,10 @@ export class HttpStore implements StoreApi {
 	}
 
 	async getMyData(): Promise<MyData> {
-		const [villager, data] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/user/data")]);
+		const [villager, data, prices] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/user/data"), this.knownPrices()]);
 		return {
 			villager,
-			orders: (data.Orders ?? []).map(toOrder),
+			orders: (data.Orders ?? []).map((order) => toOrder(order, prices)),
 			pastOrders: data.Past_Orders ?? 0,
 			batches: (data.Events ?? []).map((log): SentBatch => ({ batch: log.Batch, result: log.Result, at: log.At }))
 		};

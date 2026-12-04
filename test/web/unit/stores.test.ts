@@ -92,7 +92,7 @@ describe("http store", () => {
 			return reply(200, { data: user });
 		}
 		if (path === "/user/data") {
-			return reply(200, { data: { User: user, Orders: [{ ID: "O-1", Date: "2026-12-01", Articles: [{ ID: "FS-0001", Quantity: 2, Price: 100 }], Total: 200 }], Past_Orders: 12, Events: [{ Batch: { batch_id: "b-1", sent_at: "", simulated: false, channel: "reco", events: [] }, Result: "accepted", At: "2026-12-01" }] } });
+			return reply(200, { data: { User: user, Orders: [{ ID: "O-1", UID: "V-0001", Date: "2026-12-01", Articles: { "FS-0001": 2, "FS-0003": 1 } }], Past_Orders: 12, Events: [{ Batch: { batch_id: "b-1", sent_at: "", simulated: false, channel: "reco", events: [] }, Result: "accepted", At: "2026-12-01" }] } });
 		}
 		if (path === "/checkout") {
 			return reply(200, { data: null });
@@ -142,7 +142,7 @@ describe("http store", () => {
 		expect(JSON.parse(post[1]!.body as string)).toEqual({ Articles: ["FS-0001", "FS-0001", "FS-0003"] });
 		expect(order.total).toBe(300);
 		const data = await store.getMyData();
-		expect(data).toMatchObject({ pastOrders: 12, orders: [{ id: "O-1", total: 200, lines: [{ productId: "FS-0001", quantity: 2 }] }], batches: [{ batch: { batch_id: "b-1" }, result: "accepted" }] });
+		expect(data).toMatchObject({ pastOrders: 12, orders: [{ id: "O-1", total: 300, lines: [{ productId: "FS-0001", quantity: 2, unitPrice: 100 }, { productId: "FS-0003", quantity: 1, unitPrice: 100 }] }], batches: [{ batch: { batch_id: "b-1" }, result: "accepted" }] });
 		await store.erase("V-0001");
 		expect(fetcher.mock.calls.at(-1)).toEqual(["http://api/api/v1/user/info", expect.objectContaining({ method: "DELETE" })]);
 	});
@@ -150,10 +150,12 @@ describe("http store", () => {
 	it("goes to the payment page when checkout returns a link", async () => {
 		const redirect = vi.fn();
 		const store = new HttpStore("http://api", (async () => reply(200, { data: "https://pay.example/session" })) as unknown as typeof fetch, redirect);
+		vi.spyOn(store, "loadCatalog").mockResolvedValue([]);
 		void store.checkout("V-0001", [{ productId: "FS-0001", quantity: 1, source: "none" }]);
 		await vi.waitFor(() => expect(redirect).toHaveBeenCalledWith("https://pay.example/session"));
-		const confirmed = new HttpStore("http://api", (async () => reply(200, { data: { ID: "O-9", Date: "2026-12-04", Articles: [], Total: 0 } })) as unknown as typeof fetch);
-		await expect(confirmed.checkout("V-0001", [])).resolves.toMatchObject({ id: "O-9" });
+		const confirmed = new HttpStore("http://api", (async () => reply(200, { data: { ID: "O-9", UID: "V-0001", Date: "2026-12-04", Articles: {} } })) as unknown as typeof fetch);
+		vi.spyOn(confirmed, "loadCatalog").mockResolvedValue([]);
+		await expect(confirmed.checkout("V-0001", [])).resolves.toMatchObject({ id: "O-9", total: 0 });
 	});
 
 	it("turns errors into explicit reasons", async () => {
