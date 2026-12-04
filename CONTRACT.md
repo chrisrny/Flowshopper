@@ -400,9 +400,11 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		##### BODY:
 		```python
 		class Request:
-			class Telemetry(TypedDict):
+			class Telemetry(Telemetry_Event):
 				Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
 				Data: str; # Either article id, or search query depending on value of Event.
+				Reason: str | None;
+				Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
 		```
 	- #### [GET] `/v1/recommendations`
 		All user-specific recommendations
@@ -442,11 +444,18 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```
 	- #### User Telemetry for Recommendation System
 		```python
-		class Telemetry(TypedDict):
-			CART_ADD: list[str]; 
-			CART_REMOVE: list[str];
-			SEARCH: list[str];
-			CLICK_RECOMMEND: list[str];
-			CLICK_ARTICLE: list[str];
-			DISMISS: list[str];
+		class Telemetry_User(TypedDict):
+			CART_ADD: list[Telemetry_Event]; 
+			CART_REMOVE: list[Telemetry_Event];
+			SEARCH: list[Telemetry_Event];
+			CLICK_RECOMMEND: list[Telemetry_Event];
+			CLICK_ARTICLE: list[Telemetry_Event];
+			DISMISS: list[Telemetry_Event];
+		```
+	- #### Telemetry for Recommendation System
+		```python
+		class Telemetry_Event(TypedDict):
+			Data: str; # Either article id, or search query depending on value of Event.
+			Reason: str | None;
+			Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
 		```
