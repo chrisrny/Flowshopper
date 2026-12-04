@@ -24,7 +24,7 @@ Also `POST /villagers` (201, or 200 if it exists), `PUT /villagers/{id}/preferen
 ## Rules and choices
 
 - **Every list:** no declared allergen, no product with an empty (unknown) allergen field for allergic villagers,
-  no out-of-stock product. Filtering happens before cutting at `limit`.
+  no out-of-stock product, no product the villager dismissed ("Not for me"). Filtering happens before cutting at `limit`.
 - **Similar / replace:** products must carry the villager's diets (a vegan product also counts as vegetarian).
   `context=out_of_stock|allergen` gives `feature: replace`; the old name `reason` still works (D-002).
 - **Consent false:** personalized routes return popular products with `fallback_popular`.
@@ -36,8 +36,29 @@ Also `POST /villagers` (201, or 200 if it exists), `PUT /villagers/{id}/preferen
   `V-xxxx` id, otherwise their purchase history is lost.
 - **Deleted villagers** disappear at once; their past orders count in global statistics until the next retraining.
 - `PUT /preferences` replaces all preferences: a missing field goes back to its default.
-- State (new villagers, preferences, stock) is in memory: a restart goes back to the CSV data.
-  `order_paid` events are accepted but only used at the next retraining (a new villager stays on cold start).
+- State (new villagers, preferences, stock, dismissed products, paid orders) is in memory: a restart goes back to the CSV data.
+
+## Events (`POST /events`)
+
+Batch envelope and payloads of CONTRACT.md section 4. The answer is always `202` with `{ "accepted", "rejected" }`:
+an invalid event is listed in `rejected` with its reason and does not reject the rest of the batch.
+
+- **Checks:** `event_id`, `type`, `timestamp` and `payload` are required; every event except `stock_changed` needs a
+  known `villager_id`; every payload field of the contract table is required and checked (known product ids,
+  `quantity` and `rank` at least 1, `source` and `feature` from the contract lists, `items` non-empty with a price
+  of at least 0). Reasons read `missing payload field <name>` or `invalid payload field <name>`; `preferences_updated`
+  gives the same messages as `PUT /preferences`.
+- **Applied once:** an `event_id` already received is accepted again but not applied twice.
+
+| Event | Effect |
+|---|---|
+| `stock_changed` | The product leaves (or comes back to) every list |
+| `preferences_updated` | Same as `PUT /villagers/{id}/preferences` |
+| `reco_dismissed` | The product is never recommended again to this villager, whatever the feature (`rerank` keeps it: search never removes products) |
+| `order_paid` | Kept once per `order_id` for the next retraining; until then a new villager stays on cold start |
+| `product_view`, `add_to_cart`, `remove_from_cart`, `search`, `reco_shown`, `reco_clicked` | Checked and accepted, not used by the models yet |
+
+Erasing a villager also removes their dismissed products and paid orders.
 
 ## Response times
 
@@ -46,4 +67,4 @@ Also `POST /villagers` (201, or 200 if it exists), `PUT /villagers/{id}/preferen
 
 ## Tests
 
-`python3 -m pytest test/ai/test_api.py -v` (models trained on 60 villagers, a few seconds).
+`python3 -m pytest test/ai/test_api.py test/ai/test_events.py -v` (models trained on 60 villagers, a few seconds).
