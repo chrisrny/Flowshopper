@@ -17,7 +17,7 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
-| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns |
+| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns; privacy routes (consents in user info, "My data", account erasure) and their link to the recommendation service |
 | 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
@@ -171,6 +171,8 @@ The response times above are **targets**. They will be replaced by measured valu
 ```
 
 - Only what the villager states is sent. The site never sends something it guessed.
+- The body replaces all the preferences: a missing field goes back to its default (no diet, no allergen, no favorite category, consent `true`, `max_suggestions` 5). The response echoes the saved preferences.
+- `max_suggestions` (1 to 10) is optional: the site may also send `limit` on every request (D-003); `limit` always wins.
 - Allowed values (vocabulary of the provided CSV files; in the CSV, multiple values are separated by `|`, in the API they are JSON arrays):
   - `allergens`: `celery`, `crustaceans`, `eggs`, `fish`, `gluten`, `milk`, `molluscs`, `mustard`, `nuts`, `peanuts`, `sesame`, `soy`, `sulphites`.
   - `diets`: `vegetarian`, `vegan`, `gluten_free` (matched against the catalog `labels`).
@@ -188,7 +190,7 @@ The site sends `stock_changed` events (section 4). An out-of-stock product is ne
 
 ### Erasure
 
-`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's events, preferences and any per-villager data. Their past orders no longer count in their own recommendations. **Proposal of the AI team (to confirm with the Web team):** their orders are also removed from the global statistics (popularity, collaborative filtering) at the next model update, so that nothing about them stays in the service. The response is sent once their data is deleted from the service's storage; models trained before the erasure are retrained within 24 h.
+`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's preferences and any per-villager data at once: every later recommendation or preferences request for them answers `404 unknown_villager`, and their events are rejected in the `/events` response. If the same identifier is declared again, it starts with no history. Their past orders still count in the global statistics (popularity, collaborative filtering) until the next retraining. **TODO (AI):** keep the list of erased villagers on disk so that retraining excludes their orders.
 
 ## 7. Real-time messages
 
@@ -227,6 +229,8 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 
 ## 11. Web Backend Routes
 These are the routes planned for the Backend of Flowshopper, note that due to the API being reverse proxied in NGINX, every route will have a `/api/` prefix inside the final application, however in the code of the API itself, this won't be present as this will be handled by the `root_path` option inside FastAPI.  
+Adding items to a cart is done entirely client-sided and is NOT saved in the Backend.  
+The JWT token contains a `uid` key which has a string containing the user's ID.  
 
 - #### User Account Routes
 	- #### [GET] `/v1/user/info`
@@ -235,13 +239,29 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Response:
-			class User_Info(TypedDict):
-				UUID: str;
-				Name_First: str;
-				Name_Last: str;
-				Email: str;
-				Login_Last: unix_t;
+		class Data:
+			class User(TypedDict):
+				ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY | SUBCATEGORY];
+				Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
+				Consent_Personalization: bool; # personalized suggestions + events sent to the recommendation service
+				Consent_Analytics: bool; # product analytics
+		```
+	- #### [PUT] `/v1/user/info`
+		Edit user information (most specifically their preferences and consents), at any time. The backend forwards the preferences and `Consent_Personalization` to the recommendation service (`PUT /villagers/{villager_id}/preferences`, field `personalization_consent`, section 6): when it is `false`, the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Data:
+			class User(TypedDict):
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY | SUBCATEGORY];
+				Consent_Personalization: bool;
+				Consent_Analytics: bool;
 		```
 	- #### [POST] `/v1/user/login`
 		Get a JWT to access more features.  
@@ -249,8 +269,7 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 		```python
 		class Request:
 			class User_Login(TypedDict):
-				Email: str;
-				Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
+				ID: str;
 		```
 		##### RESPONSE:
 		```python
@@ -258,36 +277,38 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 				data: str; # JWT
 		```
 	- #### [POST] `/v1/user/register`
-		Create a new account 
-		##### BODY:
-		```python
-		class Request:
-			class User_Register(TypedDict):
-				Name_First: str;
-				Name_Last: str;
-				Email: str; # Maximumm 254 characters and must match regex
-				Password: str; # Note: Received by the server as a SHA512 Hash, reject if string is not equal to 128 characters.
-		```
+		Create a new account.  
 		##### RESPONSE:
 		```python
 		class Response:
 			class String(Base):
 				data: str; # JWT
 		```
-	- #### [POST] `/v1/user/refresh`
-		Get a new JWT based off a currently still working JWT
+
+- #### Privacy Routes (GDPR)
+	Two separate consents, stored with the user (`Consent_Personalization` and `Consent_Analytics` in `/v1/user/info`). No tracking event is sent before the matching consent. The data needed to process an order (account, cart, order, payment) does not depend on consent.
+	- #### [GET] `/v1/user/data`
+		"My data" page: everything the site keeps about the user, and what the recommendation system receives about them.  
 		##### HEADERS:
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Response:
-			class String(Base):
-				data: str; # JWT
+		class Data:
+			class My_Data(TypedDict):
+				User: Data.User; # same as [GET] /v1/user/info, consents included
+				Sent_To_Recommendation: dict; # declared preferences and events sent to the recommendation service (section 4)
 		```
+	- #### [DELETE] `/v1/user`
+		Erase the account. The backend calls `DELETE /villagers/{villager_id}` on the recommendation service (section 6, `204 No Content`), which erases the villager's preferences and per-villager data; their events are no longer accepted. **TODO (Web):** what is kept for orders already paid, and its legal basis.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		`204 No Content`
+
 - #### Article Fetching
 	Note, most results will be paginated, articles are fetched in pages of 50 articles.
 	- #### [GET] `/v1/articles?page=[X]&search=[y]`
-		Get a new JWT based off a currently still working JWT
+		Acquire 50 articles from [X] page, filtered by [Y], articles are ALWAYS sorted by most recommended first if a Token is provided.
 		##### HEADERS:
 			`Authorization`: `[JWT String]` // Optional, if provided, get by-account recommendations, might be required 
 		##### QUERY:
@@ -298,13 +319,80 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 		class Response:
 			class Articles(Response.Paginated):
 				page: int;
-				page_total: int;
+				page_total: int; # To fetch the last page using this, do `-1` to this number.
 				results: int;
 				info: list[Data.Article];
+		```
+	Note, most results will be paginated, articles are fetched in pages of 50 articles.
+	- #### [GET] `/v1/article/{id}`
+		Get more precise information about a specific article.
+		##### QUERY:
+			`id`: `[str]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class Article(TypedDict): # Note: Item data is stored under `/assets/catalogue.csv`
+				ID: str;
+				Name: str;
+				Brand: str;
+				Category: CATEGORY;
+				Subcategory: SUBCATEGORY;
+				Description: str;
+				Size: int;
+				Unit: str;
+				Price: int;
+				Price_Unit: float;
+				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
+				Allergens: list[ALLERGEN]; # Ditto
+				Stock: int;
+				Energy: float | None; # KCAL
+				Fat: float | None; # Grams
+				Saturated: float | None; # Grams
+				Sugars: float | None; # Grams
+				Salt: float | None; # Grams
+				Protein: float | None; # Grams
+				Fiber: float | None; # Grams
+				Nutriscore: NUTRISCORE;
+		```
+
+- #### Other Routes
+	- #### [POST] `/v1/checkout`
+		Buy articles
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Checkout(TypedDict):
+				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
+		```
+		##### RESPONSE:
+		== TO BE DONE ==  
+		Stripe sandbox & testing documentation needs to be read, the response will likely be an URL that is redirecting the user, after the payment is done it should be redirecting to a specific OAUTH2 endpoint on the Backend server that ***HAS NOT BE DEFINED IN THIS FILE YET*** which will then dictate whenever the purchase was successful or not.
+	- #### [GET] `/v1/stripe`
+		TO BE DONE, SEE ABOVE
+	- #### [GET] `/v1/order/{ID}`
+		Get user information.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### QUERY:
+			`ID`: `[str]` // "O-XXXXXX" format
+		##### RESPONSE:
+		```python
+		class Data:
+			class Order(TypedDict):
+				ID: str; # "O-XXXXXX"
+				UID: str; # "U-XXXX"
+				Date: str; # "YYYY-MM-DD"
+				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
 		```
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
+	- #### User Diet
+		```python
+		DIET = Literal["gluten_free", "vegan", "vegetarian"];
+		```
 	- #### Article Category
 		```python
 		CATEGORY = Literal["Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"];
@@ -319,31 +407,5 @@ These are the routes planned for the Backend of Flowshopper, note that due to th
 		```
 	- #### Article Nutriscore
 		```python
-		NUTRISCORE = Literal["A", "B", "C", "D", "E"];
-		```
-	- #### Article
-		```python
-		class Data:
-			class Article(TypedDict):
-				ID: str;
-				Name: str;
-				Brand: str;
-				Category: CATEGORY;
-				Subcategory: SUBCATEGORY;
-				Description: str;
-				Size: int;
-				Unit: str;
-				Price: int;
-				Price_Unit: float
-				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
-				Allergens: list[ALLERGEN]; # Ditto
-				Stock: int;
-				Energy: float; # KCAL
-				Fat: float; # Grams
-				Saturated: float; # Grams
-				Sugars: float; # Grams
-				Salt: float; # Grams
-				Protein: float; # Grams
-				Fiber: float; # Grams
-				Nutriscore: NUTRISCORE;
+		NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
 		```
