@@ -10,7 +10,7 @@ from . import Type;
 
 class User:
 	@staticmethod
-	def Read(UID: str) -> Type.Data.User | None:
+	def read(UID: str) -> Type.Data.User | None:
 		PATH: str = f"Data/Users/{UID}.json";
 		if (not File.exists(PATH)): return None;
 		return cast(Type.Data.User, File.readJSON(PATH));
@@ -18,7 +18,7 @@ class User:
 
 
 	@staticmethod
-	def Write(UID: str, DATA: Type.Data.User) -> bool:
+	def write(UID: str, DATA: Type.Data.User) -> bool:
 		return File.writeJSON(f"Data/Users/{UID}.json", DATA);
 
 
@@ -27,7 +27,7 @@ class User:
 
 class Order:
 	@staticmethod
-	def Read(OID: str) -> Type.Data.Order | None:
+	def read(OID: str) -> Type.Data.Order | None:
 		PATH: str = f"Data/Orders/{OID}.json";
 		if (not File.exists(PATH)): return None;
 		return cast(Type.Data.Order, File.readJSON(PATH));
@@ -35,5 +35,5 @@ class Order:
 
 
 	@staticmethod
-	def Write(OID: str, DATA: Type.Data.Order) -> bool:
+	def write(OID: str, DATA: Type.Data.Order) -> bool:
 		return File.writeJSON(f"Data/Orders/{OID}.json", DATA);
