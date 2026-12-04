@@ -6,8 +6,8 @@
 
 ## 1. Version
 
-- **Current version:** 0.4.0 (draft)
-- **Date:** 2026-11-25
+- **Current version:** 0.5.0 (draft)
+- **Date:** 2026-12-03
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
 Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other team's code (renamed field, removed endpoint). MINOR = an addition that does not break anything (new optional field, new endpoint). PATCH = wording or clarification only.  
@@ -17,7 +17,8 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
-| 0.4.0 | 2026-12-04 | Early REST API route definitions and expected returns; routes the storefront also needs (user data export, erasure, consents, recommendations proxy, events) |
+| 0.5.0 | 2026-12-03 | Real recommendation service (`src-ai/serve.py`) replaces the mock: `context` replaces `reason` on "Replace with…", any unique identifier for new villagers, empty allergen field = unknown, `POST /villagers` idempotent (200/201), `internal_error` (500), `GET /health`, measured response times. (0.4.0 is the Web team's version, PR #10.) | D-001, D-002, D-003, D-004 |
+| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns; privacy routes (consents in user info, "My data", account erasure) and their link to the recommendation service |
 | 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
@@ -88,9 +89,11 @@ Base URL: configured on the site side by an environment variable (e.g. `RECO_API
 
 ### Common rules
 
-- Every request may take `limit` (default **5**, maximum 10): lists stay short.
+- Every request may take `limit` (1 to 10): lists stay short. Without `limit`, the service uses the villager's `max_suggestions` (section 6) if declared, else **5**.
 - Every recommended product comes with a `reason` meant to be shown to the villager as is, in plain words.
-- The service **never** returns a product that contains an allergen declared by the villager. A product whose allergen field is unknown is treated as unsafe and is not returned to a villager who has declared allergies.
+- The service **never** returns a product that contains an allergen declared by the villager. A product whose allergen field is unknown (empty in the catalog, see section 6) is treated as unsafe and is not returned to a villager who has declared allergies.
+- Recommendation lists never contain an out-of-stock product (`rerank` only reorders the products it receives).
+- Allergens and stock are filtered **before** the list is cut at `limit`, so a list is only shorter than `limit` when not enough products pass the filters.
 - Every response carries a `request_id`, sent back by the site in the `reco_*` events.
 - When the service has nothing reliable to say, it returns an **empty list with a `status` explaining why** — the site then simply shows nothing.
 
@@ -122,39 +125,45 @@ All errors have the same shape: `{ "error": "<code>", "message": "<human-readabl
 | HTTP | `error` | When |
 |---|---|---|
 | 400 | `invalid_parameter` | Missing or invalid parameter (e.g. `limit` = 0) |
-| 404 | `unknown_villager` | The `villager_id` does not exist and was never created |
+| 404 | `unknown_villager` | The `villager_id` was never created, or was erased |
 | 404 | `unknown_product` | The `product_id` is not in the catalog |
 | 404 | `unknown_endpoint` | The path is not an endpoint of this contract version |
-| 503 | `model_not_loaded` | The service is starting or the model files are missing |
+| 500 | `internal_error` | Unexpected bug in the service (still in this format, never a generic error page) |
+| 503 | `model_not_loaded` | The service is starting (models load in about 15 s) or loading failed |
+
+`GET /health` → `{ "status": "loading" | "ready" | "error", "load_seconds", "error" }`, to know when the service can answer.
 
 If the service does not answer within the timeout, the site shows no suggestion and keeps working.
 
 ### Endpoints
 
-| Feature | Request | Reason example | Target response time (to be measured) |
+| Feature | Request | Reason example | Measured time (median / p95) |
 |---|---|---|---|
-| Popular on the island | `GET /recommendations/popular?villager_id=V-0042&limit=5` (`villager_id` optional, used only for the allergen filter) | "Bought by 34 villagers this month" | < 100 ms |
-| Your usual products | `GET /recommendations/usual?villager_id=V-0042&limit=5` | "In 8 of your last 10 orders" | < 100 ms |
-| Buy it again ("Don't forget…") | `GET /recommendations/buy-it-again?villager_id=V-0042&limit=5` | "You usually buy it every 2 weeks, last time was 15 days ago" | < 200 ms |
-| Similar products | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&limit=5` (`villager_id` optional, used for the allergen and diet filter) | "Same kind of bread, cheaper: 83 bells instead of 173" | < 200 ms |
-| Replace with… | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&reason=out_of_stock` (`reason` = `out_of_stock` or `allergen`) | "Like your usual milk, but lactose-free" | < 200 ms |
-| Picked for you | `GET /recommendations/for-you?villager_id=V-0042&limit=5` | "Villagers who buy your usual baguette also buy this" | < 300 ms |
-| Cold start | Same endpoints: the service switches by itself according to the villager's history and sets `status` (`fallback_popular`, …) | "Popular in your favorite category: Fruits" | < 200 ms |
-| Search reordering | `POST /recommendations/rerank` with `{ "villager_id": "V-0042", "product_ids": ["FS-0001", "FS-0002", …] }` → `{ request_id, feature: "search", villager_id, status, product_ids }`: the same products, reordered, none added or removed (allergen products are not removed from search, only the site decides how to show them) | (no reason shown) | < 150 ms |
+| Popular on the island | `GET /recommendations/popular?villager_id=V-0042&limit=5` (`villager_id` optional, used only for the allergen filter) | "Bought by 34 villagers in the last 30 days" | 2.4 / 2.9 ms |
+| Your usual products | `GET /recommendations/usual?villager_id=V-0042&limit=5` | "In 8 of your last 10 orders" | 2.4 / 3.0 ms |
+| Buy it again ("Don't forget…") | `GET /recommendations/buy-it-again?villager_id=V-0042&limit=5` | "You usually buy it every 14 days, last time was 11 days ago" | 3.8 / 8.3 ms |
+| Similar products | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&limit=5` (`villager_id` optional, used for the allergen and diet filter: every product carries the villager's declared diets, a vegan product also counts as vegetarian) | "Similar name and description" | 5.6 / 12.8 ms |
+| Replace with… | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&context=out_of_stock` (`context` = `out_of_stock` or `allergen`; the response has `feature: "replace"`). The old name `reason` is still accepted until 1.0.0. | "Similar name and description" | same as similar |
+| Picked for you | `GET /recommendations/for-you?villager_id=V-0042&limit=5` | "Often bought with products in your past orders" | 6.3 / 11.8 ms |
+| Cold start | Same endpoints: the service switches by itself according to the villager's history and sets `status` (`fallback_popular`, …) | "Popular with other villagers" | same as the endpoint |
+| Search reordering | `POST /recommendations/rerank` with `{ "villager_id": "V-0042", "product_ids": ["FS-0001", "FS-0002", …] }` → `{ request_id, feature: "search", villager_id, status, product_ids }`: the same products, reordered, none added or removed (allergen products are not removed from search, only the site decides how to show them). An unknown product id → `404 unknown_product`. | (no reason shown) | 2.1 / 2.6 ms |
 
-The response times above are **targets**. They will be replaced by measured values (median and 95th percentile, on both teams' machines) as soon as each real model is served; the measurement method will be described in the AI team's README.
+Response times are measured by `python3 src-ai/run_api_benchmark.py` (200 calls per route on the full data, inside the service, without network), on an AI team machine on 2026-12-03. The method is described in `src-ai/api/README.md`. **TODO (Web):** measure from the site's backend.
+
+Score: `buy_it_again` returns the predicted probability and `similar` the similarity; the other features only rank products, so their score is 1 for the first product, then evenly down.
 
 ## 6. Villager data
 
 ### Identifiers
 
-- A villager of the provided purchase history keeps **the same identifier** on the site: `villager_id` = column `user_id` of `flowshopper_users.csv` and `flowshopper_orders.csv` (format `V-0001` … `V-1000`, 1000 villagers).
+- A villager of the provided purchase history keeps **the same identifier** on the site: `villager_id` = column `user_id` of `flowshopper_users.csv` and `flowshopper_orders.csv` (format `V-0001` … `V-1000`, 1000 villagers). The subject requires it ("Villager accounts are the villagers of the provided purchase history, with the same identifiers"): with another identifier, the service cannot find their past orders.
+- A **new** villager can have any unique identifier chosen by the site (for example the site's account UUID): a non-empty string of at most 64 characters, without `/`. The site keeps any mapping between its own account ids and `villager_id` on its side.
 - Products are identified by the column `id` of `flowshopper_catalog.csv` (format `FS-0001`, 896 products), called `product_id` in the API and in `flowshopper_orders.csv`.
 - The declared preferences of the 1000 existing villagers are those of `flowshopper_users.csv` (`declared_diets`, `declared_allergens`, `favorite_categories`).
 
 ### New villager
 
-`POST /villagers` with `{ "villager_id": "<new id generated by the site>" }` → `201 Created`. A new villager has no history: the service answers with cold-start strategies until they have orders.
+`POST /villagers` with `{ "villager_id": "<new id generated by the site>" }` → `201 Created` with `{ "villager_id", "created": true }`, or `200 OK` with `"created": false` if the villager already exists (so the site can declare villagers again after a service restart). A new villager has no history: `usual` and `for-you` answer with cold-start strategies (`fallback_popular`), `buy-it-again` answers `empty_not_enough_history`. Orders of a new villager are used at the next retraining.
 
 ### Declared preferences
 
@@ -171,15 +180,14 @@ The response times above are **targets**. They will be replaced by measured valu
 ```
 
 - Only what the villager states is sent. The site never sends something it guessed.
+- The body replaces all the preferences: a missing field goes back to its default (no diet, no allergen, no favorite category, consent `true`, `max_suggestions` 5). The response echoes the saved preferences.
+- `max_suggestions` (1 to 10) is optional: the site may also send `limit` on every request (D-003); `limit` always wins.
 - Allowed values (vocabulary of the provided CSV files; in the CSV, multiple values are separated by `|`, in the API they are JSON arrays):
   - `allergens`: `celery`, `crustaceans`, `eggs`, `fish`, `gluten`, `milk`, `molluscs`, `mustard`, `nuts`, `peanuts`, `sesame`, `soy`, `sulphites`.
   - `diets`: `vegetarian`, `vegan`, `gluten_free` (matched against the catalog `labels`).
   - `favorite_categories`: the catalog `subcategory` values: `Baby`, `Bakery`, `Cleaning`, `Dairy & Eggs`, `Frozen`, `Fruits & Vegetables`, `Hair & Body`, `Hygiene`, `Juices & Smoothies`, `Meat & Fish`, `Oral Care`, `Pantry`, `Paper & Kitchen`, `Pet`, `Snacks & Sweets`, `Water & Soft Drinks`.
 - An unknown value is rejected with `400 invalid_parameter`.
-- **Empty allergen field (DECISIONS.md D-004, pending confirmation):** 603 of the 896 catalog products have an empty `allergens` field: all Household, Personal Care and Pet products, 28 of 30 Baby, 59 of 65 Beverages, 286 of 571 Food (mostly Pantry, Fruits & Vegetables). The CSV has no separate "unknown" marker. Until the staff confirm its meaning:
-  - the service treats an empty field as **"no allergen declared by the manufacturer"** and keeps applying the allergen filter on the other products;
-  - every reason that mentions allergens is worded on what the catalog says ("no allergen listed"), never "safe for you";
-  - if the staff answer that empty means "unknown", the service will exclude those products for the 137 villagers who declared allergens, and the contract will move to 0.2.0.
+- **Empty allergen field (DECISIONS.md D-004):** 603 of the 896 catalog products have an empty `allergens` field, with no separate "unknown" marker. The service treats an empty field as **unknown, so not safe**: those products are not recommended to the 137 villagers who declared allergens, and are recommended normally to the others. Reasons never say "safe for you", only what the catalog says. Measured cost on the evaluation protocol: Precision@5 drops by at most 0.018.
 - `personalization_consent: false` → the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).
 
 ### Live stock
@@ -188,7 +196,7 @@ The site sends `stock_changed` events (section 4). An out-of-stock product is ne
 
 ### Erasure
 
-`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's events, preferences and any per-villager data. Their past orders no longer count in their own recommendations. **Proposal of the AI team (to confirm with the Web team):** their orders are also removed from the global statistics (popularity, collaborative filtering) at the next model update, so that nothing about them stays in the service. The response is sent once their data is deleted from the service's storage; models trained before the erasure are retrained within 24 h.
+`DELETE /v1/user` → `204 No Content`. The service deletes the villager's preferences and any per-villager data at once: every later recommendation or preferences request for them answers `404 unknown_villager`, and their events are rejected in the `/events` response. If the same identifier is declared again, it starts with no history. Their past orders still count in the global statistics (popularity, collaborative filtering) until the next retraining, but the orders' data will be already immediately erased. **TODO (AI):** keep the list of erased villagers on disk so that retraining excludes their orders.
 
 ## 7. Real-time messages
 
@@ -200,7 +208,8 @@ What the AI side needs to know: when the service receives `stock_changed` or new
 
 | Mock | Owner | Where | How it stays in line with the contract |
 |---|---|---|---|
-| Mock of the recommendation API (used by the Web team) | AI team | `reco-service/mock/mock_server.py` in this repository. Run: `python3 reco-service/mock/mock_server.py` (Python 3.8+, no install), port 8000 or `RECO_MOCK_PORT` | Serves every endpoint of sections 4 to 6 with one fixed answer each, in the response format of section 5, using real catalog identifiers. It declares `mock-0.1.0` in `model_version`; each contract change updates the mock in the same commit. |
+| Real recommendation service (replaces the mock) | AI team | `src-ai/serve.py`. Run: `pip install -r src-ai/requirements.txt` then `python3 src-ai/serve.py`, port 8000 or `RECO_API_PORT`; documentation of every route on `/docs` | Implements sections 4 to 6 of this version, tested by `test/ai/test_api.py`. |
+| Mock of the recommendation API (used by the Web team) | AI team | `reco-service/mock/mock_server.py` in this repository. Run: `python3 reco-service/mock/mock_server.py` (Python 3.8+, no install), port 8000 or `RECO_MOCK_PORT` | Serves every endpoint of sections 4 to 6 with one fixed answer each, in the response format of section 5, using real catalog identifiers. It declares `mock-0.1.0` in `model_version`. Since 0.5.0 the real service is the reference; the mock is kept for tests without the models and is no longer updated. |
 | Mock of the site events (used by the AI team) | Web team / simulator | **TODO:** repository and folder | Generates events in the envelope of section 4 |
 
 **TODO (both):** move the JSON examples of this document to a shared `contract/` folder used by both mocks and by tests.
@@ -237,25 +246,29 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Data:
+		class Response:
 			class User(TypedDict):
 				ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
 				Diets: list[DIET];
 				Allergies: list[ALLERGEN];
-				Categories: list[CATEGORY];
+				Categories: list[CATEGORY | SUBCATEGORY];
 				Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
+				Consent_Personalization: bool; # personalized suggestions + events sent to the recommendation service
+				Consent_Analytics: bool; # product analytics
 		```
 	- #### [PUT] `/v1/user/info`
-		Edit user information (most specifically their preferences).  
+		Edit user information (most specifically their preferences and consents), at any time. The backend forwards the preferences and `Consent_Personalization` to the recommendation service (`PUT /villagers/{villager_id}/preferences`, field `personalization_consent`, section 6): when it is `false`, the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).  
 		##### HEADERS:
 			`Authorization`: `[JWT String]`
-		##### RESPONSE:
+		##### BODY:
 		```python
-		class Data:
+		class Response:
 			class User(TypedDict):
 				Diets: list[DIET];
 				Allergies: list[ALLERGEN];
-				Categories: list[CATEGORY];
+				Categories: list[CATEGORY | SUBCATEGORY];
+				Consent_Personalization: bool;
+				Consent_Analytics: bool;
 		```
 	- #### [POST] `/v1/user/login`
 		Get a JWT to access more features.  
@@ -278,108 +291,37 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			class String(Base):
 				data: str; # JWT
 		```
+
+- #### Privacy Routes (GDPR)
+	Two separate consents, stored with the user (`Consent_Personalization` and `Consent_Analytics` in `/v1/user/info`). No tracking event is sent before the matching consent. The data needed to process an order (account, cart, order, payment) does not depend on consent.
 	- #### [GET] `/v1/user/data`
-		Export everything the store keeps about the user (the "My data" page).  
+		"My data" page: everything the site keeps about the user, and what the recommendation system receives about them.  
 		##### HEADERS:
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Data:
-			class User_Data(TypedDict):
-				User: Data.User;
-				Orders: list[Data.Order]; # Orders placed on the site, newest first
-				Past_Orders: int; # Number of orders in the provided purchase history
-				Events: list[Data.Event_Log]; # Event batches received for this user, newest first (at most 100)
+		class Response:
+			class User(TypedDict):
+				ID: str;
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY | SUBCATEGORY];
+				Orders: list[str];
+				Consent_Personalization: bool;
+				Consent_Analytics: bool;
+				Telemetry: Telemetry; # See Extra Data Types
 		```
-	- #### [DELETE] `/v1/user/info`
-		Erase the user: preferences, orders placed on the site, events, then `DELETE /villagers/{villager_id}` on the recommendation service (section 6, Erasure). The JWT stops working.  
+	- #### [DELETE] `/v1/user`
+		Erase the account. The backend calls `DELETE /villagers/{villager_id}` on the recommendation service (section 6, `204 No Content`), which erases the villager's preferences and per-villager data; their events are no longer accepted. **TODO (Web):** what is kept for orders already paid, and its legal basis.  
 		##### HEADERS:
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
-			`204 No Content`
-	- #### Consents on `/v1/user/info`
-		`GET` returns and `PUT` accepts two more optional fields, so the backend knows what it may forward:
-		```python
-		Personalization: bool; # Default False. False: events of the "reco" channel are dropped and recommendations are sent with personalization_consent = False (section 6)
-		Analytics: bool; # Default False. False: events of the "analytics" channel are dropped
-		```
-		The display settings (text size, fewer suggestions) stay on the device, the site sends `limit` itself (DECISIONS.md D-003).
-
-- #### Recommendation Routes
-	The site never calls the recommendation service directly (DECISIONS.md D-002). These routes forward to the routes of section 5 with `villager_id` taken from the JWT, and answer with the same body and the same errors as section 5. If the recommendation service does not answer within 500 ms (200 ms for rerank), answer `503` `{ "error": "reco_unavailable", "message": "..." }`: the site then shows no suggestion, or keeps the original search order.
-	- #### [GET] `/v1/recommendations/{feature}?limit=[X]&product_id=[Y]&context=[Z]`
-		Get a short list of suggestions with their reason.  
-		##### HEADERS:
-			`Authorization`: `[JWT String]` // Optional for `popular` and `similar`, required for the others
-		##### QUERY:
-			`feature`: `popular` | `usual` | `buy-it-again` | `similar` | `for-you`
-			`limit`: `[int]` // 1 to 10, always sent by the site (5, or 3 on phones and for users who asked for fewer suggestions)
-			`product_id`: `[str]` // Only for `similar`
-			`context`: `out_of_stock` | `allergen` // Only for `similar`, turns it into "Replace with…"
-		##### RESPONSE:
-		```python
-		class Data:
-			class Recommendations(TypedDict): # Common response of section 5, forwarded as is
-				request_id: str;
-				feature: FEATURE;
-				villager_id: str;
-				status: RECO_STATUS;
-				items: list[Data.Recommendation];
-				model_version: str;
-			class Recommendation(TypedDict):
-				product_id: str;
-				score: float;
-				reason: str; # Shown as is to the user
-		```
-	- #### [POST] `/v1/recommendations/rerank`
-		Reorder the search results for the user (none added or removed).  
-		##### HEADERS:
-			`Authorization`: `[JWT String]`
-		##### BODY:
-		```python
-		class Request:
-			class Rerank(TypedDict):
-				product_ids: list[str];
-		```
-		##### RESPONSE:
-		```python
-		class Data:
-			class Rerank(TypedDict): # Search reordering response of section 5, forwarded as is
-				request_id: str;
-				feature: Literal["search"];
-				villager_id: str;
-				status: RECO_STATUS;
-				product_ids: list[str];
-		```
-
-- #### Event Routes
-	- #### [POST] `/v1/events`
-		Receive a batch of events from the site (up to 20 events, sent every 10 s and when the page closes). The site also sends the last batch with `fetch(..., { keepalive: true })` when the page closes, with the same header (a beacon cannot carry the JWT).  
-		The backend sets `villager_id` of every event from the JWT, drops the events whose consent is not given (see Consents above), forwards the `reco` batches to `POST /events` of the recommendation service (section 4), keeps the `analytics` batches for the Web team's analytics (INSTRUMENTATION.md), and stores the batch with its result for `/v1/user/data` and the back-office "Data flow" view.  
-		##### HEADERS:
-			`Authorization`: `[JWT String]`
-		##### BODY:
-		```python
-		class Request:
-			class Event_Batch(TypedDict): # Envelope of section 4, plus "channel"
-				batch_id: str;
-				sent_at: str; # ISO 8601
-				simulated: bool;
-				channel: Literal["reco", "analytics"];
-				events: list[Data.Event];
-		```
-		##### RESPONSE:
-		```python
-		class Data:
-			class Events_Result(TypedDict): # 202 Accepted, same as section 4
-				accepted: int;
-				rejected: list[dict]; # { "event_id": str, "reason": str }
-		```
+		`204 No Content`
 
 - #### Article Fetching
 	Note, most results will be paginated, articles are fetched in pages of 50 articles.
 	- #### [GET] `/v1/articles?page=[X]&search=[y]`
-		Get a new JWT based off a currently still working JWT
+		Acquire 50 articles from [X] page, filtered by [Y], articles are ALWAYS sorted by most recommended first if a Token is provided.
 		##### HEADERS:
 			`Authorization`: `[JWT String]` // Optional, if provided, get by-account recommendations, might be required 
 		##### QUERY:
@@ -390,7 +332,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		class Response:
 			class Articles(Response.Paginated):
 				page: int;
-				page_total: int;
+				page_total: int; # To fetch the last page using this, do `-1` to this number.
 				results: int;
 				info: list[Data.Article];
 		```
@@ -412,18 +354,19 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Size: int;
 				Unit: str;
 				Price: int;
-				Price_Unit: float
+				Price_Unit: float;
 				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
 				Allergens: list[ALLERGEN]; # Ditto
 				Stock: int;
-				Energy: float; # KCAL
-				Fat: float; # Grams
-				Saturated: float; # Grams
-				Sugars: float; # Grams
-				Salt: float; # Grams
-				Protein: float; # Grams
-				Fiber: float; # Grams
+				Energy: float | None; # KCAL
+				Fat: float | None; # Grams
+				Saturated: float | None; # Grams
+				Sugars: float | None; # Grams
+				Salt: float | None; # Grams
+				Protein: float | None; # Grams
+				Fiber: float | None; # Grams
 				Nutriscore: NUTRISCORE;
+				Similar: list[RecoEvent]; # Other articles, received from reco system.
 		```
 
 - #### Other Routes
@@ -435,15 +378,53 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```python
 		class Request:
 			class Checkout(TypedDict):
-				Articles: list[str];
+				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
 		```
-		A product bought several times appears several times in `Articles` (e.g. `["FS-0001", "FS-0001", "FS-0042"]`).  
 		##### RESPONSE:
-		Until the Stripe flow below is defined, the site accepts in `data` either the payment URL (`str`, the site redirects to it) or a `Data.Order` (the order is confirmed and shown at once).  
 		== TO BE DONE ==  
 		Stripe sandbox & testing documentation needs to be read, the response will likely be an URL that is redirecting the user, after the payment is done it should be redirecting to a specific OAUTH2 endpoint on the Backend server that ***HAS NOT BE DEFINED IN THIS FILE YET*** which will then dictate whenever the purchase was successful or not.
 	- #### [GET] `/v1/stripe`
 		TO BE DONE, SEE ABOVE
+	- #### [GET] `/v1/order/{ID}`
+		Get user information.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### QUERY:
+			`ID`: `[str]` // "O-XXXXXX" format
+		##### RESPONSE:
+		```python
+		class Data:
+			class Order(TypedDict):
+				ID: str; # "O-XXXXXX"
+				UID: str; # "U-XXXX"
+				Date: str; # "YYYY-MM-DD"
+				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
+		```
+	- #### [POST] `/v1/telemetry`
+		Add a new telemetry event for the user
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Telemetry(TypedDict):
+				Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
+				Data: str; # Either article id, or search query depending on value of Event.
+				Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None
+		```
+	- #### [GET] `/v1/recommendations`
+		All user-specific recommendations
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Response:
+			class Recommendations(TypedDict):
+				MOST_BOUGHT_ISLAND: list[RecoEvent];
+				MOST_BOUGHT_VILLAGER: list[RecoEvent];
+				BUY_IT_AGAIN: list[RecoEvent];
+				FOR_YOU: list[RecoEvent];
+		```
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
@@ -465,37 +446,22 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```
 	- #### Article Nutriscore
 		```python
-		NUTRISCORE = Literal["A", "B", "C", "D", "E"];
+		NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
 		```
-	- #### Recommendation feature and status
+	- #### User Telemetry for Recommendation System
 		```python
-		FEATURE = Literal["popular", "usual", "buy_it_again", "similar", "replace", "for_you", "cold_start", "search"];
-		RECO_STATUS = Literal["ok", "empty_not_enough_history", "empty_low_confidence", "fallback_popular"];
+		class Telemetry(TypedDict):
+			CART_ADD: list[RecoEvent]; 
+			CART_REMOVE: list[RecoEvent];
+			SEARCH: list[RecoEvent];
+			CLICK_RECOMMEND: list[RecoEvent];
+			CLICK_ARTICLE: list[RecoEvent];
+			DISMISS: list[RecoEvent];
 		```
-	- #### Order
+	- #### Telemetry for Recommendation System
 		```python
-		class Data:
-			class Order(TypedDict):
-				ID: str; # Format O-XXXXXX
-				Date: str; # ISO 8601
-				Articles: list[Data.Order_Line];
-				Total: int; # Bells
-			class Order_Line(TypedDict):
-				ID: str; # Article ID
-				Quantity: int;
-				Price: int; # Unit price in bells at the time of the order
-		```
-	- #### Event and event log
-		```python
-		class Data:
-			class Event(TypedDict): # Section 4
-				event_id: str;
-				type: str; # Event names of section 4, plus "feature_used" on the "analytics" channel
-				villager_id: str; # Overwritten by the backend from the JWT
-				timestamp: str; # ISO 8601
-				payload: dict;
-			class Event_Log(TypedDict):
-				Batch: Request.Event_Batch;
-				Result: Literal["accepted", "failed"];
-				At: str; # ISO 8601, when the backend received it
+		class RecoEvent(TypedDict):
+			Data: str; # Either article id, or search query depending on value of Event.
+			Reason: str | None;
+			Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
 		```
