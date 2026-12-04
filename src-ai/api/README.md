@@ -7,7 +7,7 @@ pip install -r src-ai/requirements.txt
 python3 src-ai/serve.py        # http://localhost:8000/docs (RECO_API_PORT / RECO_API_HOST to change)
 ```
 
-Loading takes about 15 s; until then routes answer `503 model_not_loaded` and `GET /health` says `loading`.
+Loading takes about 20 s; until then routes answer `503 model_not_loaded` and `GET /health` says `loading`.
 
 | Route | Model | Without history |
 |---|---|---|
@@ -15,7 +15,7 @@ Loading takes about 15 s; until then routes answer `503 model_not_loaded` and `G
 | `/recommendations/usual` | Frequency + recency (half-life 60 days) | cold start, `fallback_popular` |
 | `/recommendations/buy-it-again` | Gradient boosting | `empty_not_enough_history` |
 | `/recommendations/for-you` | Hybrid item-to-item + content (0.5) | cold start, `fallback_popular` |
-| `/recommendations/similar` | TF-IDF on product texts | |
+| `/recommendations/similar` | Text, category, unit price, labels and nutriscore, without other formats of the same product | |
 | `POST /recommendations/rerank` | Usual products first | order unchanged |
 
 Cold start: what villagers with the same declared diets, allergens and favorite categories buy, then popularity (best cold start model, see `src-ai/discovery/README.md`).

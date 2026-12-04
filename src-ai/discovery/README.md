@@ -73,7 +73,7 @@ Every test villager treated as new (934), since none of the models uses their hi
 - Declared preferences (profile neighbors) stay ahead of popularity in almost every bucket, so they are the fallback up to the switch.
 - The hybrid with no history is the popularity list (same numbers at 0 orders). Once the villager has orders, it recommends other products: its coverage grows with the history (0.04 at 2 orders, 0.08 at 3-4, 0.13 at 5-9, 0.21 at 10+) while profile neighbors stay between 0.02 and 0.06.
 - Buckets 1 and 2 hold 18 and 11 villagers: too few to conclude, a few hits move the numbers. From 3 orders the history is usually enough to personalize (the buckets are larger and coverage is at least twice as high).
-- Decision: fall back on cold start (profile neighbors) up to 2 orders, switch to `for-you` from 3 orders.
+- Recommendation: fall back on cold start (profile neighbors) up to 2 orders, switch to `for-you` from 3 orders. The service still switches at the first order, as CONTRACT.md says ("cold-start strategies until they have orders"); moving the threshold needs a contract change.
 - Caveat: the protocol rewards repeat purchases (see below), so NDCG alone favors the cold start models in every bucket. The threshold is a product choice backed by coverage and sample sizes, not by an NDCG gain.
 
 ### Reasons
