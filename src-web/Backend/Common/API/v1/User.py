@@ -6,6 +6,7 @@ from ... import Type;
 
 
 import os;
+import uuid;
 
 
 
@@ -83,3 +84,32 @@ def restUserLogin(DATA: Type.Request.User_Login) -> Type.Response.String:
 		"error": False,
 		"data": Auth.JWT.create(DATA["ID"])
 	};
+
+
+
+@API.post("/v1/user/register")
+def restUserRegister() -> Type.Response.String:
+	""" Create a user. """
+	UID: str = uuid.uuid4().hex;
+
+	File.writeJSON(f"Data/Users/{UID}.json", {
+		"ID": UID,
+		"Diets": [],
+		"Allergies": [],
+		"Categories": [],
+		"Orders": [],
+		"Consent_Personalization": True,
+		"Consent_Analytics": True,
+		"Telemetry": {
+			"CART_ADD": [],
+			"CART_REMOVE": [],
+			"SEARCH": [],
+			"CLICK_RECOMMEND": [],
+			"CLICK_ARTICLE": [],
+			"DISMISS": []
+		}
+	});
+
+	return restUserLogin({
+		"ID": UID
+	});
