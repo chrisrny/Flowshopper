@@ -293,7 +293,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Data:
+		class Response:
 			class My_Data(TypedDict):
 				User: Data.User; # same as [GET] /v1/user/info, consents included
 				Sent_To_Recommendation: dict; # declared preferences and events sent to the recommendation service (section 4)
