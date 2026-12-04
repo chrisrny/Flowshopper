@@ -6,7 +6,7 @@
 
 ## 1. Version
 
-- **Current version:** 0.3.1 (draft)
+- **Current version:** 0.4.0 (draft)
 - **Date:** 2026-11-25
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
@@ -17,6 +17,8 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
+| 0.4.0 | 2026-12-04 | Early REST API route definitions and expected returns; routes the storefront also needs (user data export, erasure, consents, recommendations proxy, events) |
+| 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
 | 0.3.0 | 2026-11-25 | Project file structure |
@@ -212,6 +214,8 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 - The `main` branch should have code from either the AI or Web Team be rarely pushed / merged to it. The AI Team should act as if `main-ai` is their main branch, and the Web Team should consider `main-web` their main branch.  
   This means that every code contribution **must follow the following route**: [New PR] → `main-ai` / `main-web` → `main`.  
   To avoid confusion between which branch belongs to who, **the `ai-` / `web-` prefix MUST be added to the sub-branch's name**. (For example: `web-route_login`)
+- Pull request titles must follow Git Karma with the team concerned at the start, for example, the addition of a back-end route would be like:  
+  `Web | feat(route): User login routes` 
 
 ## 10. Project file structure
 - The AI Team's project folder should be under `/src-ai`
@@ -219,3 +223,279 @@ The mock is deliberately minimal: it does not check parameters and only returns 
 - Documents should be under `/docs`
 - Shared assets should be under `/assets`
 - Tests should be under `/test/["ai" / "web"]/*`
+
+
+## 11. Web Backend Routes
+These are the routes planned for the Backend of Flowshopper, note that due to the API being reverse proxied in NGINX, every route will have a `/api/` prefix inside the final application, however in the code of the API itself, this won't be present as this will be handled by the `root_path` option inside FastAPI.  
+Adding items to a cart is done entirely client-sided and is NOT saved in the Backend.  
+The JWT token contains a `uid` key which has a string containing the user's ID.  
+
+- #### User Account Routes
+	- #### [GET] `/v1/user/info`
+		Get user information.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class User(TypedDict):
+				ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY];
+				Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
+		```
+	- #### [PUT] `/v1/user/info`
+		Edit user information (most specifically their preferences).  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class User(TypedDict):
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY];
+		```
+	- #### [POST] `/v1/user/login`
+		Get a JWT to access more features.  
+		##### BODY:
+		```python
+		class Request:
+			class User_Login(TypedDict):
+				ID: str;
+		```
+		##### RESPONSE:
+		```python
+			class String(Base):
+				data: str; # JWT
+		```
+	- #### [POST] `/v1/user/register`
+		Create a new account.  
+		##### RESPONSE:
+		```python
+		class Response:
+			class String(Base):
+				data: str; # JWT
+		```
+	- #### [GET] `/v1/user/data`
+		Export everything the store keeps about the user (the "My data" page).  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class User_Data(TypedDict):
+				User: Data.User;
+				Orders: list[Data.Order]; # Orders placed on the site, newest first
+				Past_Orders: int; # Number of orders in the provided purchase history
+				Events: list[Data.Event_Log]; # Event batches received for this user, newest first (at most 100)
+		```
+	- #### [DELETE] `/v1/user/info`
+		Erase the user: preferences, orders placed on the site, events, then `DELETE /villagers/{villager_id}` on the recommendation service (section 6, Erasure). The JWT stops working.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+			`204 No Content`
+	- #### Consents on `/v1/user/info`
+		`GET` returns and `PUT` accepts two more optional fields, so the backend knows what it may forward:
+		```python
+		Personalization: bool; # Default False. False: events of the "reco" channel are dropped and recommendations are sent with personalization_consent = False (section 6)
+		Analytics: bool; # Default False. False: events of the "analytics" channel are dropped
+		```
+		The display settings (text size, fewer suggestions) stay on the device, the site sends `limit` itself (DECISIONS.md D-003).
+
+- #### Recommendation Routes
+	The site never calls the recommendation service directly (DECISIONS.md D-002). These routes forward to the routes of section 5 with `villager_id` taken from the JWT, and answer with the same body and the same errors as section 5. If the recommendation service does not answer within 500 ms (200 ms for rerank), answer `503` `{ "error": "reco_unavailable", "message": "..." }`: the site then shows no suggestion, or keeps the original search order.
+	- #### [GET] `/v1/recommendations/{feature}?limit=[X]&product_id=[Y]&context=[Z]`
+		Get a short list of suggestions with their reason.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]` // Optional for `popular` and `similar`, required for the others
+		##### QUERY:
+			`feature`: `popular` | `usual` | `buy-it-again` | `similar` | `for-you`
+			`limit`: `[int]` // 1 to 10, always sent by the site (5, or 3 on phones and for users who asked for fewer suggestions)
+			`product_id`: `[str]` // Only for `similar`
+			`context`: `out_of_stock` | `allergen` // Only for `similar`, turns it into "Replace with…"
+		##### RESPONSE:
+		```python
+		class Data:
+			class Recommendations(TypedDict): # Common response of section 5, forwarded as is
+				request_id: str;
+				feature: FEATURE;
+				villager_id: str;
+				status: RECO_STATUS;
+				items: list[Data.Recommendation];
+				model_version: str;
+			class Recommendation(TypedDict):
+				product_id: str;
+				score: float;
+				reason: str; # Shown as is to the user
+		```
+	- #### [POST] `/v1/recommendations/rerank`
+		Reorder the search results for the user (none added or removed).  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Rerank(TypedDict):
+				product_ids: list[str];
+		```
+		##### RESPONSE:
+		```python
+		class Data:
+			class Rerank(TypedDict): # Search reordering response of section 5, forwarded as is
+				request_id: str;
+				feature: Literal["search"];
+				villager_id: str;
+				status: RECO_STATUS;
+				product_ids: list[str];
+		```
+
+- #### Event Routes
+	- #### [POST] `/v1/events`
+		Receive a batch of events from the site (up to 20 events, sent every 10 s and when the page closes). The site also sends the last batch with `fetch(..., { keepalive: true })` when the page closes, with the same header (a beacon cannot carry the JWT).  
+		The backend sets `villager_id` of every event from the JWT, drops the events whose consent is not given (see Consents above), forwards the `reco` batches to `POST /events` of the recommendation service (section 4), keeps the `analytics` batches for the Web team's analytics (INSTRUMENTATION.md), and stores the batch with its result for `/v1/user/data` and the back-office "Data flow" view.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Event_Batch(TypedDict): # Envelope of section 4, plus "channel"
+				batch_id: str;
+				sent_at: str; # ISO 8601
+				simulated: bool;
+				channel: Literal["reco", "analytics"];
+				events: list[Data.Event];
+		```
+		##### RESPONSE:
+		```python
+		class Data:
+			class Events_Result(TypedDict): # 202 Accepted, same as section 4
+				accepted: int;
+				rejected: list[dict]; # { "event_id": str, "reason": str }
+		```
+
+- #### Article Fetching
+	Note, most results will be paginated, articles are fetched in pages of 50 articles.
+	- #### [GET] `/v1/articles?page=[X]&search=[y]`
+		Get a new JWT based off a currently still working JWT
+		##### HEADERS:
+			`Authorization`: `[JWT String]` // Optional, if provided, get by-account recommendations, might be required 
+		##### QUERY:
+			`page`: `[int]` // Optional, defaults to a value of 0
+			`search`: `[str]` // Optional, defaults to nothing, returns articles that start with `[str]` (`^` regex)
+		##### RESPONSE:
+		```python
+		class Response:
+			class Articles(Response.Paginated):
+				page: int;
+				page_total: int;
+				results: int;
+				info: list[Data.Article];
+		```
+	Note, most results will be paginated, articles are fetched in pages of 50 articles.
+	- #### [GET] `/v1/article/{id}`
+		Get more precise information about a specific article.
+		##### QUERY:
+			`id`: `[str]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class Article(TypedDict): # Note: Item data is stored under `/assets/catalogue.csv`
+				ID: str;
+				Name: str;
+				Brand: str;
+				Category: CATEGORY;
+				Subcategory: SUBCATEGORY;
+				Description: str;
+				Size: int;
+				Unit: str;
+				Price: int;
+				Price_Unit: float
+				Labels: list[str]; # NOTE: CSV has it stored separated by `|`
+				Allergens: list[ALLERGEN]; # Ditto
+				Stock: int;
+				Energy: float; # KCAL
+				Fat: float; # Grams
+				Saturated: float; # Grams
+				Sugars: float; # Grams
+				Salt: float; # Grams
+				Protein: float; # Grams
+				Fiber: float; # Grams
+				Nutriscore: NUTRISCORE;
+		```
+
+- #### Other Routes
+	- #### [POST] `/v1/checkout`
+		Buy articles
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Checkout(TypedDict):
+				Articles: list[str];
+		```
+		A product bought several times appears several times in `Articles` (e.g. `["FS-0001", "FS-0001", "FS-0042"]`).  
+		##### RESPONSE:
+		Until the Stripe flow below is defined, the site accepts in `data` either the payment URL (`str`, the site redirects to it) or a `Data.Order` (the order is confirmed and shown at once).  
+		== TO BE DONE ==  
+		Stripe sandbox & testing documentation needs to be read, the response will likely be an URL that is redirecting the user, after the payment is done it should be redirecting to a specific OAUTH2 endpoint on the Backend server that ***HAS NOT BE DEFINED IN THIS FILE YET*** which will then dictate whenever the purchase was successful or not.
+	- #### [GET] `/v1/stripe`
+		TO BE DONE, SEE ABOVE
+
+- #### Extra Data Types Classes used:
+	These are primarily data Literals for strings that you should be expecting.
+	- #### User Diet
+		```python
+		DIET = Literal["gluten_free", "vegan", "vegetarian"];
+		```
+	- #### Article Category
+		```python
+		CATEGORY = Literal["Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"];
+		```
+	- #### Article Subcategory
+		```python
+		SUBCATEGORY = Literal["Hair & Body", "Hygiene", "Bakery", "Fruits & Vegetables", "Juices & Smoothies", "Cleaning", "Baby", "Pet", "Oral Care", "Water & Soft Drinks", "Dairy & Eggs", "Pantry", "Paper & Kitchen", "Frozen", "Snacks & Sweets", "Meat & Fish"];
+		```
+	- #### Article Allergen
+		```python
+		ALLERGEN = Literal["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "sulphites", "crustaceans", "celery", "eggs", "gluten", "fish", "nuts"];
+		```
+	- #### Article Nutriscore
+		```python
+		NUTRISCORE = Literal["A", "B", "C", "D", "E"];
+		```
+	- #### Recommendation feature and status
+		```python
+		FEATURE = Literal["popular", "usual", "buy_it_again", "similar", "replace", "for_you", "cold_start", "search"];
+		RECO_STATUS = Literal["ok", "empty_not_enough_history", "empty_low_confidence", "fallback_popular"];
+		```
+	- #### Order
+		```python
+		class Data:
+			class Order(TypedDict):
+				ID: str; # Format O-XXXXXX
+				Date: str; # ISO 8601
+				Articles: list[Data.Order_Line];
+				Total: int; # Bells
+			class Order_Line(TypedDict):
+				ID: str; # Article ID
+				Quantity: int;
+				Price: int; # Unit price in bells at the time of the order
+		```
+	- #### Event and event log
+		```python
+		class Data:
+			class Event(TypedDict): # Section 4
+				event_id: str;
+				type: str; # Event names of section 4, plus "feature_used" on the "analytics" channel
+				villager_id: str; # Overwritten by the backend from the JWT
+				timestamp: str; # ISO 8601
+				payload: dict;
+			class Event_Log(TypedDict):
+				Batch: Request.Event_Batch;
+				Result: Literal["accepted", "failed"];
+				At: str; # ISO 8601, when the backend received it
+		```
