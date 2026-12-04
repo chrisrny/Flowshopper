@@ -18,8 +18,9 @@ class User:
 
 
 	@staticmethod
-	def write(UID: str, DATA: Type.Data.User) -> bool:
-		return File.writeJSON(f"Data/Users/{UID}.json", DATA);
+	def write(UID: str, Data: Type.Data.User) -> bool:
+		Data["ID"] = UID; # Sanity Check
+		return File.writeJSON(f"Data/Users/{UID}.json", Data);
 
 
 
