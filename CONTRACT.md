@@ -364,7 +364,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```python
 		class Request:
 			class Checkout(TypedDict):
-				Articles: list[str];
+				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
 		```
 		##### RESPONSE:
 		== TO BE DONE ==  
