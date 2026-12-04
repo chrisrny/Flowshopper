@@ -11,7 +11,7 @@ import { useTrack } from "~/state/events";
 import { useVillager } from "~/state/session";
 import { useStore } from "~/state/store";
 import type { Nutrition, Product, Source } from "~/types";
-import { NotFoundPage } from "./NotFoundPage";
+import { NotFoundPage } from "~/pages/NotFoundPage";
 
 const ROWS: { key: keyof Nutrition; label: string; unit: string }[] = [
 	{ key: "energyKcal", label: "Energy", unit: "kcal" },

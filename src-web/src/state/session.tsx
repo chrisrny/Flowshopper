@@ -3,7 +3,7 @@ import { clearDismissed } from "~/lib/dismissed";
 import { clearFailedBatches } from "~/lib/events";
 import { readJson, removeKey, writeJson } from "~/lib/storage";
 import type { Villager } from "~/types";
-import { useStore } from "./store";
+import { useStore } from "~/state/store";
 
 const SESSION_KEY = "fs.session";
 

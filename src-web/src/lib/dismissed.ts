@@ -1,4 +1,4 @@
-import { readJson, removeKey, writeJson } from "./storage";
+import { readJson, removeKey, writeJson } from "~/lib/storage";
 
 const keyFor = (villagerId: string) => `fs.dismissed.${villagerId}`;
 const listeners = new Set<() => void>();

@@ -8,8 +8,8 @@ import { useTrack } from "~/state/events";
 import { useSession } from "~/state/session";
 import { useStore } from "~/state/store";
 import type { Product, RecoQuery, RecoResponse, Source } from "~/types";
-import { ProductTile } from "./AisleIcon";
-import { NutriScore, QuickAdd, StockLine } from "./ProductParts";
+import { ProductTile } from "~/components/AisleIcon";
+import { NutriScore, QuickAdd, StockLine } from "~/components/ProductParts";
 
 export type Shown = { product: Product; reason: string; rank: number; badge?: string };
 

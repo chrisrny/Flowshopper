@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { useAnnounce } from "./announcer";
+import { useAnnounce } from "~/state/announcer";
 
 export const COMPARE_MAX = 3;
 

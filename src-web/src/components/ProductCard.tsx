@@ -1,8 +1,8 @@
 import { Link } from "react-router";
 import { formatBells } from "~/lib/product";
 import type { Product, Source } from "~/types";
-import { ProductTile } from "./AisleIcon";
-import { AddToCart, AllergenLine, CompareToggle, Labels, NutriScore, StockLine } from "./ProductParts";
+import { ProductTile } from "~/components/AisleIcon";
+import { AddToCart, AllergenLine, CompareToggle, Labels, NutriScore, StockLine } from "~/components/ProductParts";
 
 type Props = {
 	product: Product;

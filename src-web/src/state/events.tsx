@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, typ
 import { config } from "~/config";
 import { EventQueue, recordFailedBatch } from "~/lib/events";
 import type { EventType, Villager } from "~/types";
-import { useSession } from "./session";
-import { useStore } from "./store";
+import { useSession } from "~/state/session";
+import { useStore } from "~/state/store";
 
 type Track = (type: EventType, payload: Record<string, unknown>) => boolean;
 

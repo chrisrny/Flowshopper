@@ -1,6 +1,6 @@
 import { readJson, removeKey, writeJson } from "~/lib/storage";
 import type { Allergen, CartLine, Category, Consents, Diet, Display, EventBatch, Order, Product, RecoQuery, RecoResponse, RerankResponse, SentBatch, Villager } from "~/types";
-import { ApiError, type MyData, type StoreApi } from "./store";
+import { ApiError, type MyData, type StoreApi } from "~/api/store";
 
 export type Article = {
 	ID: string;

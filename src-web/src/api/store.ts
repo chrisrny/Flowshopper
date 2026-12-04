@@ -39,10 +39,10 @@ let instance: StoreApi | null = null;
 export async function getStore(): Promise<StoreApi> {
 	if (!instance) {
 		if (config.apiMode === "http") {
-			const { HttpStore } = await import("./httpStore");
+			const { HttpStore } = await import("~/api/httpStore");
 			instance = new HttpStore(config.apiUrl);
 		} else {
-			const { MockStore } = await import("./mockStore");
+			const { MockStore } = await import("~/api/mockStore");
 			instance = new MockStore();
 		}
 	}

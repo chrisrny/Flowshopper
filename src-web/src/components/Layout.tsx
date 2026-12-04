@@ -5,7 +5,7 @@ import { useCart } from "~/state/cart";
 import { COMPARE_MAX, useCompare } from "~/state/compare";
 import { useSession } from "~/state/session";
 import { useStore } from "~/state/store";
-import { HeaderSearch } from "./HeaderSearch";
+import { HeaderSearch } from "~/components/HeaderSearch";
 
 const BAR_AISLES = ["Bakery", "Dairy & Eggs", "Fruits & Vegetables", "Meat & Fish", "Pantry", "Frozen", "Water & Soft Drinks", "Cleaning", "Baby", "Pet"];
 

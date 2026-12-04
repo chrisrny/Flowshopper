@@ -1,8 +1,8 @@
 import { config } from "~/config";
 import { readJson, removeKey, writeJson } from "~/lib/storage";
 import type { CartLine, Display, EventBatch, Order, Preferences, Product, RecoQuery, RecoResponse, RerankResponse, SentBatch, Villager } from "~/types";
-import { recommend, rerank, type History, type MockProduct, type RecoContext } from "./mockReco";
-import { ApiError, type MyData, type StoreApi } from "./store";
+import { recommend, rerank, type History, type MockProduct, type RecoContext } from "~/api/mockReco";
+import { ApiError, type MyData, type StoreApi } from "~/api/store";
 
 type SiteRecord = Omit<Villager, "id">;
 

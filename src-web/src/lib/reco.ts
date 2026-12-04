@@ -1,6 +1,6 @@
 import type { StoreApi } from "~/api/store";
 import type { RecoQuery, RecoResponse } from "~/types";
-import { withTimeout } from "./storage";
+import { withTimeout } from "~/lib/storage";
 
 export type RecoResult =
 	| { kind: "ok"; response: RecoResponse }

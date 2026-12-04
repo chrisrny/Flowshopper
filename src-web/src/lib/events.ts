@@ -1,5 +1,5 @@
 import type { Consents, EventBatch, EventChannel, EventType, StoreEvent } from "~/types";
-import { readJson, removeKey, writeJson } from "./storage";
+import { readJson, removeKey, writeJson } from "~/lib/storage";
 
 const MAX_FAILED = 50;
 
