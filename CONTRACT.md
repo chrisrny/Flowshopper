@@ -403,6 +403,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			class Telemetry(TypedDict):
 				Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
 				Data: str; # Either article id, or search query depending on value of Event.
+				Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None
 		```
 	- #### [GET] `/v1/recommendations`
 		All user-specific recommendations
@@ -412,10 +413,10 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```python
 		class Response:
 			class Recommendations(TypedDict):
-				MOST_BOUGHT_ISLAND: list[Recommendation];
-				MOST_BOUGHT_VILLAGER: list[Recommendation];
-				BUY_IT_AGAIN: list[Recommendation];
-				FOR_YOU: list[Recommendation];
+				MOST_BOUGHT_ISLAND: list[RecoEvent];
+				MOST_BOUGHT_VILLAGER: list[RecoEvent];
+				BUY_IT_AGAIN: list[RecoEvent];
+				FOR_YOU: list[RecoEvent];
 		```
 
 - #### Extra Data Types Classes used:
@@ -443,16 +444,16 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 	- #### User Telemetry for Recommendation System
 		```python
 		class Telemetry(TypedDict):
-			CART_ADD: list[str]; 
-			CART_REMOVE: list[str];
-			SEARCH: list[str];
-			CLICK_RECOMMEND: list[str];
-			CLICK_ARTICLE: list[str];
-			DISMISS: list[str];
+			CART_ADD: list[RecoEvent]; 
+			CART_REMOVE: list[RecoEvent];
+			SEARCH: list[RecoEvent];
+			CLICK_RECOMMEND: list[RecoEvent];
+			CLICK_ARTICLE: list[RecoEvent];
+			DISMISS: list[RecoEvent];
 		```
 	- #### Telemetry for Recommendation System
 		```python
-		class Recommendation(TypedDict):
+		class RecoEvent(TypedDict):
 			Data: str; # Either article id, or search query depending on value of Event.
 			Reason: str | None;
 			Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
