@@ -319,7 +319,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		class Response:
 			class Articles(Response.Paginated):
 				page: int;
-				page_total: int;
+				page_total: int; # To fetch the last page using this, do `-1` to this number.
 				results: int;
 				info: list[Data.Article];
 		```
