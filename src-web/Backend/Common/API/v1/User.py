@@ -12,7 +12,7 @@ from ... import Type;
 
 
 @API.get("/v1/user/info")
-def restInfo(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Response.User:
+def restUserInfo(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Response.User:
 	""" Get basic user information. """
 	uJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
 	del uJSON["Telemetry"]; # type: ignore
@@ -22,7 +22,7 @@ def restInfo(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Respons
 
 
 @API.get("/v1/user/data")
-def restInfo(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Data.User:
+def restUserData(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Data.User:
 	""" Get all user information. """
 	uJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
 	return uJSON;
