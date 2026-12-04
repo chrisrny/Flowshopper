@@ -19,9 +19,20 @@ DEFAULT_LIMIT, MAX_LIMIT, MODEL_VERSION = 5, 10, "0.1"
 USUAL_HALF_LIFE_DAYS, TRENDING_DAYS, FOR_YOU_WEIGHT = 60, 30, 0.5
 DIETS = {"vegetarian", "vegan", "gluten_free"}
 CONTEXTS = {"out_of_stock", "allergen"}
-EVENT_TYPES = {
-	"order_paid", "product_view", "add_to_cart", "remove_from_cart", "search",
-	"reco_shown", "reco_clicked", "reco_dismissed", "preferences_updated", "stock_changed",
+SOURCES = {"popular", "usual", "buy_it_again", "similar", "replace", "for_you", "cold_start", "search", "none"}
+FEATURES = SOURCES - {"cold_start", "none"}
+# Payload fields of each event type and how they are checked (CONTRACT.md section 4).
+EVENT_PAYLOADS = {
+	"order_paid": {"order_id": "text", "items": "order_items"},
+	"product_view": {"product_id": "product", "source": "source"},
+	"add_to_cart": {"product_id": "product", "quantity": "count", "source": "source"},
+	"remove_from_cart": {"product_id": "product", "quantity": "count"},
+	"search": {"query": "string", "result_product_ids": "products"},
+	"reco_shown": {"feature": "feature", "request_id": "text", "product_ids": "products"},
+	"reco_clicked": {"feature": "feature", "request_id": "text", "product_id": "product", "rank": "count"},
+	"reco_dismissed": {"feature": "feature", "request_id": "text", "product_id": "product"},
+	"preferences_updated": {},
+	"stock_changed": {"product_id": "product", "in_stock": "boolean"},
 }
 
 
@@ -69,6 +80,10 @@ class RecoService:
 		self.max_suggestions = {}
 		self.history = set(self.orders["user_id"])
 		self.erased, self.seen_events = set(), set()
+		self.dismissed = {}
+		"""villager_id -> products dismissed with "Not for me", never recommended again."""
+		self.paid_orders = {}
+		"""order_id -> villager, time and items of the orders paid since start-up, for the next retraining."""
 
 		# Models, trained on the whole purchase history.
 		args = (self.orders, catalog, users)
@@ -109,6 +124,8 @@ class RecoService:
 			return False
 		if villager_id is None:
 			return True
+		if product_id in self.dismissed.get(villager_id, ()):
+			return False
 		if not self.allergens.is_safe(villager_id, product_id):
 			return False
 		return not diet_filter or self.diets.get(villager_id, set()) <= self.labels[product_id]
@@ -214,8 +231,7 @@ class RecoService:
 			self.allergens.set_allergens(villager_id, [])
 		return created
 
-	def set_preferences(self, villager_id, body):
-		villager_id = self._villager(villager_id)
+	def _parse_preferences(self, body):
 		diets = body.get("diets", [])
 		categories = body.get("favorite_categories", [])
 		consent = body.get("personalization_consent", True)
@@ -232,22 +248,28 @@ class RecoService:
 			allergens = parse_allergens(body.get("allergens", []))
 		except ValueError as error:
 			raise _invalid(str(error)) from error
-		self.allergens.set_allergens(villager_id, allergens)
-		self.diets[villager_id] = set(diets)
-		self.cold_start.user_categories[villager_id] = list(categories)
-		self.consent[villager_id] = consent
-		self.max_suggestions[villager_id] = max_suggestions
 		return {
 			"diets": sorted(diets), "allergens": sorted(allergens), "favorite_categories": list(categories),
 			"personalization_consent": consent, "max_suggestions": max_suggestions,
 		}
 
+	def set_preferences(self, villager_id, body):
+		villager_id = self._villager(villager_id)
+		preferences = self._parse_preferences(body)
+		self.allergens.set_allergens(villager_id, preferences["allergens"])
+		self.diets[villager_id] = set(preferences["diets"])
+		self.cold_start.user_categories[villager_id] = preferences["favorite_categories"]
+		self.consent[villager_id] = preferences["personalization_consent"]
+		self.max_suggestions[villager_id] = preferences["max_suggestions"]
+		return preferences
+
 	def delete_villager(self, villager_id):
 		villager_id = self._villager(villager_id)
 		self.villagers.discard(villager_id)
 		self.erased.add(villager_id)
-		for state in (self.diets, self.consent, self.max_suggestions, self.allergens.villager_allergens, self.cold_start.user_categories):
+		for state in (self.diets, self.consent, self.max_suggestions, self.allergens.villager_allergens, self.cold_start.user_categories, self.dismissed):
 			state.pop(villager_id, None)
+		self.paid_orders = {o: order for o, order in self.paid_orders.items() if order["villager_id"] != villager_id}
 
 	def events(self, batch):
 		if not isinstance(batch.get("events"), list):
@@ -261,9 +283,21 @@ class RecoService:
 			accepted += 1
 			if event["event_id"] not in self.seen_events:  # an event sent twice is applied once
 				self.seen_events.add(event["event_id"])
-				if event["type"] == "stock_changed":
-					self.in_stock[event["payload"]["product_id"]] = event["payload"]["in_stock"]
+				self._apply(event)
 		return {"accepted": accepted, "rejected": rejected}
+
+	def _apply(self, event):
+		payload, villager_id = event["payload"], event.get("villager_id")
+		match event["type"]:
+			case "stock_changed":
+				self.in_stock[payload["product_id"]] = payload["in_stock"]
+			case "preferences_updated":
+				self.set_preferences(villager_id, payload)
+			case "reco_dismissed":
+				self.dismissed.setdefault(villager_id, set()).add(payload["product_id"])
+			case "order_paid":
+				# The same order sent again under another event_id is kept once.
+				self.paid_orders.setdefault(payload["order_id"], {"villager_id": villager_id, "timestamp": event["timestamp"], "items": payload["items"]})
 
 	def _event_error(self, event):
 		if not isinstance(event, dict):
@@ -273,15 +307,48 @@ class RecoService:
 			return f"missing field {missing[0]}"
 		if not isinstance(event["event_id"], str) or not event["event_id"]:
 			return "event_id must be a non-empty string"
-		if not isinstance(event["type"], str) or event["type"] not in EVENT_TYPES:
+		if not isinstance(event["type"], str) or event["type"] not in EVENT_PAYLOADS:
 			return f"unknown event type {event['type']}"
 		payload = event["payload"]
 		if not isinstance(payload, dict):
 			return "payload must be an object"
-		if event["type"] != "stock_changed":
-			return None if isinstance(event.get("villager_id"), str) and event["villager_id"] in self.villagers else "unknown villager_id"
-		if payload.get("product_id") not in self.product_ids:
-			return "unknown product_id"
-		if not isinstance(payload.get("in_stock"), bool):
-			return "in_stock must be true or false"
+		if event["type"] != "stock_changed" and not (isinstance(event.get("villager_id"), str) and event["villager_id"] in self.villagers):
+			return "unknown villager_id"
+		for field, kind in EVENT_PAYLOADS[event["type"]].items():
+			if field not in payload:
+				return f"missing payload field {field}"
+			if not self._payload_value_ok(kind, payload[field]):
+				return f"invalid payload field {field}"
+		if event["type"] == "preferences_updated":
+			try:
+				self._parse_preferences(payload)
+			except ServiceError as error:
+				return error.message
 		return None
+
+	def _payload_value_ok(self, kind, value):
+		match kind:
+			case "text":
+				return isinstance(value, str) and value != ""
+			case "string":
+				return isinstance(value, str)
+			case "boolean":
+				return isinstance(value, bool)
+			case "count":
+				return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+			case "product":
+				return isinstance(value, str) and value in self.product_ids
+			case "products":
+				return _string_list(value) and all(p in self.product_ids for p in value)
+			case "source":
+				return isinstance(value, str) and value in SOURCES
+			case "feature":
+				return isinstance(value, str) and value in FEATURES
+			case "order_items":
+				return isinstance(value, list) and value != [] and all(
+					isinstance(item, dict)
+					and self._payload_value_ok("product", item.get("product_id"))
+					and self._payload_value_ok("count", item.get("quantity"))
+					and isinstance(item.get("unit_price"), (int, float)) and not isinstance(item.get("unit_price"), bool) and item["unit_price"] >= 0
+					for item in value
+				)
