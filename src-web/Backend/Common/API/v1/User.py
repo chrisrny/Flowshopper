@@ -72,3 +72,14 @@ def restUserDelete(TOKEN: str = fastapi.Header(alias="Authorization")) -> fastap
 	return fastapi.Response(status_code=204);
 
 
+
+@API.post("/v1/user/login")
+def restUserLogin(DATA: Type.Request.User_Login) -> Type.Response.String:
+	""" Log into an user. """
+	if (not File.exists(f"Data/Users/{DATA['ID']}.json")): raise ExceptionAPI(404, f"User of ID \"{DATA['ID']}\" does not exist!");
+
+	Log.info(f"{DATA['ID']} logged on.");
+	return {
+		"error": False,
+		"data": Auth.JWT.create(DATA["ID"])
+	};
