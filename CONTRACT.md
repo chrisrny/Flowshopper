@@ -393,6 +393,17 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Date: str; # "YYYY-MM-DD"
 				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
 		```
+	- #### [POST] `/v1/telemetry`
+		Add a new telemetry event for the user
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Telemetry(TypedDict):
+				Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
+				Data: str; # Either article id, or search query depending on value of Event.
+		```
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
