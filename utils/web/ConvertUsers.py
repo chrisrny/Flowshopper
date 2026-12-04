@@ -2,7 +2,7 @@ import csv
 import json
 from collections import defaultdict
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, Any
 
 DIET = Literal["gluten_free", "vegan", "vegetarian"]
 ALLERGEN = Literal[
@@ -13,13 +13,6 @@ CATEGORY = Literal[
     "Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"
 ]
 
-
-class User_JSON(TypedDict):
-    ID: str
-    Diets: list[DIET]
-    Allergies: list[ALLERGEN]
-    Categories: list[CATEGORY]
-    Orders: list[str]
 
 
 def parse_list(value: str) -> list[str]:
@@ -42,12 +35,22 @@ with open("assets/users.csv", newline="", encoding="utf-8-sig") as file:
     for row in csv.DictReader(file):
         user_id = row["user_id"].strip()
 
-        user: User_JSON = {
+        user: dict[str, Any] = {
             "ID": user_id,
             "Diets": parse_list(row["declared_diets"]),  # type: ignore
             "Allergies": parse_list(row["declared_allergens"]),  # type: ignore
             "Categories": parse_list(row["favorite_categories"]),  # type: ignore
             "Orders": orders_by_user.get(user_id, []),
+            "Consent_Personalization": True,
+            "Consent_Analytics": True,
+            "Telemetry": {
+				"CART_ADD": [],
+				"CART_REMOVE": [],
+				"SEARCH": [],
+				"CLICK_RECOMMEND": [],
+				"CLICK_ARTICLE": [],
+				"DISMISS": []
+			}
         }
 
         (output_dir / f"{user_id}.json").write_text(
