@@ -17,7 +17,7 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
-| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns |
+| 0.4.0 | 2026-12-01 | Early REST API route definitions and expected returns; privacy routes (consents, "My data", account erasure) and their link to the recommendation service |
 | 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
@@ -171,6 +171,8 @@ The response times above are **targets**. They will be replaced by measured valu
 ```
 
 - Only what the villager states is sent. The site never sends something it guessed.
+- The body replaces all the preferences: a missing field goes back to its default (no diet, no allergen, no favorite category, consent `true`, `max_suggestions` 5). The response echoes the saved preferences.
+- `max_suggestions` (1 to 10) is optional: the site may also send `limit` on every request (D-003); `limit` always wins.
 - Allowed values (vocabulary of the provided CSV files; in the CSV, multiple values are separated by `|`, in the API they are JSON arrays):
   - `allergens`: `celery`, `crustaceans`, `eggs`, `fish`, `gluten`, `milk`, `molluscs`, `mustard`, `nuts`, `peanuts`, `sesame`, `soy`, `sulphites`.
   - `diets`: `vegetarian`, `vegan`, `gluten_free` (matched against the catalog `labels`).
@@ -188,7 +190,7 @@ The site sends `stock_changed` events (section 4). An out-of-stock product is ne
 
 ### Erasure
 
-`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's events, preferences and any per-villager data. Their past orders no longer count in their own recommendations. **Proposal of the AI team (to confirm with the Web team):** their orders are also removed from the global statistics (popularity, collaborative filtering) at the next model update, so that nothing about them stays in the service. The response is sent once their data is deleted from the service's storage; models trained before the erasure are retrained within 24 h.
+`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's preferences and any per-villager data at once: every later recommendation or preferences request for them answers `404 unknown_villager`, and their events are rejected in the `/events` response. If the same identifier is declared again, it starts with no history. Their past orders still count in the global statistics (popularity, collaborative filtering) until the next retraining. **TODO (AI):** keep the list of erased villagers on disk so that retraining excludes their orders.
 
 ## 7. Real-time messages
 
@@ -278,6 +280,51 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			class String(Base):
 				data: str; # JWT
 		```
+
+- #### Privacy Routes (GDPR)
+	Two separate consents: `Personalization` (events sent to the recommendation service, personalized suggestions) and `Analytics` (product analytics). No tracking event is sent before the matching consent. The data needed to process an order (account, cart, order, payment) does not depend on consent.
+	- #### [GET] `/v1/user/consents`
+		Get the consents of the user.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class Consents(TypedDict):
+				Personalization: bool;
+				Analytics: bool;
+		```
+	- #### [PUT] `/v1/user/consents`
+		Change the consents of the user, at any time. The backend forwards `Personalization` to the recommendation service (`PUT /villagers/{villager_id}/preferences`, field `personalization_consent`, section 6): when it is `false`, the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### BODY:
+		```python
+		class Request:
+			class Consents(TypedDict):
+				Personalization: bool;
+				Analytics: bool;
+		```
+		##### RESPONSE:
+		Same as `[GET] /v1/user/consents`.
+	- #### [GET] `/v1/user/data`
+		"My data" page: everything the site keeps about the user, and what the recommendation system receives about them.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		```python
+		class Data:
+			class My_Data(TypedDict):
+				User: Data.User; # same as [GET] /v1/user/info
+				Consents: Data.Consents;
+				Sent_To_Recommendation: dict; # declared preferences and events sent to the recommendation service (section 4)
+		```
+	- #### [DELETE] `/v1/user`
+		Erase the account. The backend calls `DELETE /villagers/{villager_id}` on the recommendation service (section 6, `204 No Content`), which erases the villager's preferences and per-villager data; their events are no longer accepted. **TODO (Web):** what is kept for orders already paid, and its legal basis.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### RESPONSE:
+		`204 No Content`
 
 - #### Article Fetching
 	Note, most results will be paginated, articles are fetched in pages of 50 articles.
