@@ -287,7 +287,7 @@ class FeatureSimilarProducts:
 		for key, value in sorted(contributions.items(), key=lambda item: -item[1]):
 			if key == "subcategory":
 				if value > 0:
-					phrases.append("same category")
+					phrases.append("same category" if same_sub == 1 else "same department")
 			elif key == "text" and self.signals[key][source, target] >= 0.15:
 				phrases.append(self._PHRASES[key])
 			elif key == "unit_price" and self.signals[key][source, target] >= 0.6:
@@ -300,8 +300,6 @@ class FeatureSimilarProducts:
 				break
 		if not phrases:
 			return "Similar product"
-		if same_sub < 1 and phrases[0] == "same category":
-			phrases[0] = "same department"
 		text = ", ".join(phrases[:-1]) + (" and " if len(phrases) > 1 else "") + phrases[-1]
 		return text[0].upper() + text[1:]
 
