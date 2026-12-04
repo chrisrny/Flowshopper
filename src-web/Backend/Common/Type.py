@@ -86,6 +86,14 @@ class Response:
 
 
 
+	class Recommendations(TypedDict):
+		MOST_BOUGHT_ISLAND: list[str];
+		MOST_BOUGHT_VILLAGER: list[str];
+		BUY_IT_AGAIN: list[str];
+		FOR_YOU: list[str];
+
+
+
 
 
 
