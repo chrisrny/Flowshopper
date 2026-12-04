@@ -239,7 +239,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			`Authorization`: `[JWT String]`
 		##### RESPONSE:
 		```python
-		class Data:
+		class Response:
 			class User(TypedDict):
 				ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
 				Diets: list[DIET];
@@ -255,7 +255,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			`Authorization`: `[JWT String]`
 		##### BODY:
 		```python
-		class Data:
+		class Response:
 			class User(TypedDict):
 				Diets: list[DIET];
 				Allergies: list[ALLERGEN];
@@ -294,9 +294,15 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		##### RESPONSE:
 		```python
 		class Response:
-			class My_Data(TypedDict):
-				User: Data.User; # same as [GET] /v1/user/info, consents included
-				Sent_To_Recommendation: dict; # declared preferences and events sent to the recommendation service (section 4)
+			class User(TypedDict):
+				ID: str;
+				Diets: list[DIET];
+				Allergies: list[ALLERGEN];
+				Categories: list[CATEGORY | SUBCATEGORY];
+				Orders: list[str];
+				Consent_Personalization: bool;
+				Consent_Analytics: bool;
+				Telemetry: Telemetry; # See Extra Data Types
 		```
 	- #### [DELETE] `/v1/user`
 		Erase the account. The backend calls `DELETE /villagers/{villager_id}` on the recommendation service (section 6, `204 No Content`), which erases the villager's preferences and per-villager data; their events are no longer accepted. **TODO (Web):** what is kept for orders already paid, and its legal basis.  
@@ -353,6 +359,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				Protein: float | None; # Grams
 				Fiber: float | None; # Grams
 				Nutriscore: NUTRISCORE;
+				Similar: list[str]; # Other articles, received from reco system.
 		```
 
 - #### Other Routes
@@ -408,4 +415,14 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 	- #### Article Nutriscore
 		```python
 		NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
+		```
+	- #### User Telemetry for Recommendation System
+		```python
+		class Telemetry(TypedDict):
+			CART_ADD: list[str]; 
+			CART_REMOVE: list[str];
+			SEARCH: list[str];
+			CLICK_RECOMMEND: list[str];
+			CLICK_ARTICLE: list[str];
+			DISMISS: list[str];
 		```
