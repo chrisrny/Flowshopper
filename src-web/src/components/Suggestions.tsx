@@ -110,7 +110,7 @@ export function ProductMini({ item, list, dismissable }: { item: Shown; list: Su
 				<NutriScore value={product.nutriscore} compact />
 				<StockLine product={product} compact />
 			</div>
-			<p className="reason"><span className="visually-hidden">Why: </span>{reason}</p>
+			{reason && <p className="reason"><span className="visually-hidden">Why: </span>{reason}</p>}
 			{dismissable && (
 				<button type="button" className="link-button mini-dismiss" onClick={() => list.dismiss(product)}>
 					Not for me <span className="visually-hidden">{product.name}</span>
@@ -220,7 +220,7 @@ export function SuggestionCard({ title, addAllLabel, emptyNote, footer, ...optio
 									<Link to={`/product/${product.id}`} state={{ source: list.source, requestId: response?.request_id }} onClick={() => list.open(product, rank)}>
 										{baseName(product)}
 									</Link>
-									<span className="card-list-reason">{reason}</span>
+									{reason && <span className="card-list-reason">{reason}</span>}
 								</div>
 								<QuickAdd product={product} source={list.source} requestId={response?.request_id ?? null} small />
 							</li>

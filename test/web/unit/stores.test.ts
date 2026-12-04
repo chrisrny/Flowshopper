@@ -101,7 +101,17 @@ describe("http store", () => {
 		if (path === "/checkout") {
 			return reply(200, { data: null });
 		}
-		return init?.method === "GET" || path.startsWith("/recommendations") ? reply(200, { ok: true }) : reply(204);
+		if (path.startsWith("/recommendations")) {
+			return reply(200, { data: {
+				Popular: { request_id: "r-pop", feature: "popular", status: "ok", items: [{ product_id: "FS-0002", score: 1, reason: "Bought by 34 villagers" }] },
+				Usual: { request_id: "r-usual", feature: "usual", status: "ok", items: [{ product_id: "FS-0001", score: 1, reason: "In 8 of your last 10 orders" }, { product_id: "FS-0003", score: 0.5, reason: "In 4 of your last 10 orders" }] },
+				Buy_Again: { request_id: "r-again", feature: "buy_it_again", status: "empty_not_enough_history", items: [] }
+			} });
+		}
+		if (path.startsWith("/article/")) {
+			return reply(200, { data: { ...article("FS-0001"), Similar: [{ ID: "FS-0001" }, { ID: "FS-0002", Reason: "Same kind of bread, cheaper" }, "FS-0003"] } });
+		}
+		return init?.method === "GET" ? reply(200, { ok: true }) : reply(204);
 	});
 
 	it("follows the routes of the contract and sends the token", async () => {
@@ -113,14 +123,48 @@ describe("http store", () => {
 		const villager = await store.signIn(" v-0001 ");
 		expect(villager).toMatchObject({ id: "V-0001", preferences: { diets: ["vegan"], allergens: ["milk"], favoriteCategories: ["Bakery"] }, consents: { personalization: false } });
 		await store.recommend("V-0001", { endpoint: "similar", productId: "FS-0001", context: "allergen", limit: 3 }, signal());
-		await store.rerank("V-0001", ["FS-0001"], signal());
+		await expect(store.rerank("V-0001", ["FS-0001"], signal())).rejects.toMatchObject({ code: "not_available" });
 		await store.sendEvents({ batch_id: "b", sent_at: "", simulated: false, channel: "reco", events: [] });
 		const calls = fetcher.mock.calls.map(([url, init]) => [url.replace("http://api/api/v1", ""), init?.method, (init?.headers as Record<string, string>)?.Authorization]);
 		expect(calls).toContainEqual(["/user/login", "POST", undefined]);
-		expect(calls).toContainEqual(["/recommendations/similar?limit=3&product_id=FS-0001&context=allergen", "GET", "jwt-token"]);
-		expect(calls).toContainEqual(["/recommendations/rerank", "POST", "jwt-token"]);
+		expect(calls).toContainEqual(["/article/FS-0001?limit=3", "GET", "jwt-token"]);
+		expect(calls.some(([path]) => path.startsWith("/recommendations"))).toBe(false);
 		expect(calls).toContainEqual(["/events", "POST", "jwt-token"]);
 		expect(JSON.parse(fetcher.mock.calls.find(([url]) => url.endsWith("/user/login"))![1]!.body as string)).toEqual({ ID: "V-0001" });
+	});
+
+	it("fills the home page rows from one call to the recommendations route", async () => {
+		const fetcher = backend();
+		const store = new HttpStore("http://api", fetcher as unknown as typeof fetch);
+		await store.signIn("V-0001");
+		const [usual, popular, again, forYou] = await Promise.all([
+			store.recommend("V-0001", { endpoint: "usual", limit: 5 }, signal()),
+			store.recommend("V-0001", { endpoint: "popular", limit: 5 }, signal()),
+			store.recommend("V-0001", { endpoint: "buy-it-again", limit: 5 }, signal()),
+			store.recommend("V-0001", { endpoint: "for-you", limit: 5 }, signal())
+		]);
+		expect(usual).toMatchObject({ request_id: "r-usual", feature: "usual", items: [{ product_id: "FS-0001", reason: "In 8 of your last 10 orders" }, { product_id: "FS-0003" }] });
+		expect(popular.items.map((item) => item.product_id)).toEqual(["FS-0002"]);
+		expect(again).toMatchObject({ status: "empty_not_enough_history", items: [] });
+		expect(forYou).toMatchObject({ feature: "for_you", status: "empty_low_confidence", items: [] });
+		expect(fetcher.mock.calls.filter(([url]) => url.includes("/recommendations")).map(([url]) => url)).toEqual(["http://api/api/v1/recommendations?limit=5"]);
+		const short = await store.recommend("V-0001", { endpoint: "usual", limit: 1 }, signal());
+		expect(short.items).toHaveLength(1);
+		await store.checkout("V-0001", []);
+		await store.recommend("V-0001", { endpoint: "usual", limit: 1 }, signal());
+		expect(fetcher.mock.calls.filter(([url]) => url.includes("/recommendations")).map(([url]) => url)).toEqual(["http://api/api/v1/recommendations?limit=5", "http://api/api/v1/recommendations?limit=1", "http://api/api/v1/recommendations?limit=1"]);
+	});
+
+	it("takes similar products from the article route", async () => {
+		const store = new HttpStore("http://api", backend() as unknown as typeof fetch);
+		const similar = await store.recommend("V-0001", { endpoint: "similar", productId: "FS-0001", limit: 5 }, signal());
+		expect(similar).toMatchObject({ feature: "similar", status: "ok", items: [{ product_id: "FS-0002", reason: "Same kind of bread, cheaper" }, { product_id: "FS-0003", reason: "" }] });
+		expect(similar.request_id).toMatch(/^r-site-/);
+		const replace = await store.recommend("V-0001", { endpoint: "similar", productId: "FS-0001", context: "out_of_stock", limit: 1 }, signal());
+		expect(replace).toMatchObject({ feature: "replace", items: [{ product_id: "FS-0002" }] });
+		const controller = new AbortController();
+		controller.abort();
+		await expect(store.recommend("V-0001", { endpoint: "usual", limit: 5 }, controller.signal)).rejects.toThrow();
 	});
 
 	it("saves preferences on the backend and display settings on the device", async () => {

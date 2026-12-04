@@ -1,5 +1,5 @@
 import { readJson, removeKey, writeJson } from "~/lib/storage";
-import type { Allergen, CartLine, Category, Consents, Diet, Display, EventBatch, Order, Product, RecoQuery, RecoResponse, RerankResponse, SentBatch, Villager } from "~/types";
+import type { Allergen, CartLine, Category, Consents, Diet, Display, EventBatch, Feature, Order, Product, RecoEndpoint, RecoItem, RecoQuery, RecoResponse, RecoStatus, RerankResponse, SentBatch, Villager } from "~/types";
 import { ApiError, type MyData, type StoreApi } from "~/api/store";
 
 export type Article = {
@@ -53,6 +53,55 @@ export type UserData = {
 };
 
 export const RECENT_ORDERS = 10;
+
+export const HOME_LISTS_MS = 30000;
+
+type RawItem = string | { product_id?: string; ID?: string; score?: number; reason?: string; Reason?: string };
+
+type RawReco = (Omit<Partial<RecoResponse>, "items"> & { items?: RawItem[] }) | RawItem[] | null | undefined;
+
+export const HOME_KEYS: Record<Exclude<RecoEndpoint, "similar">, { key: string; feature: Feature }> = {
+	"popular": { key: "Popular", feature: "popular" },
+	"usual": { key: "Usual", feature: "usual" },
+	"buy-it-again": { key: "Buy_Again", feature: "buy_it_again" },
+	"for-you": { key: "For_You", feature: "for_you" }
+};
+
+let localRequests = 0;
+
+export function toReco(raw: RawReco, feature: Feature): RecoResponse {
+	const list: RawItem[] = Array.isArray(raw) ? raw : raw?.items ?? [];
+	const items: RecoItem[] = list
+		.map((item, index): RecoItem | null => {
+			const productId = typeof item === "string" ? item : item.product_id ?? item.ID;
+			if (!productId) {
+				return null;
+			}
+			const reason = typeof item === "string" ? "" : item.reason ?? item.Reason ?? "";
+			const score = typeof item === "string" || item.score === undefined ? 1 - index / Math.max(1, list.length) : item.score;
+			return { product_id: productId, score, reason };
+		})
+		.filter((item): item is RecoItem => item !== null);
+	const meta = Array.isArray(raw) ? {} : raw ?? {};
+	const status: RecoStatus = meta.status ?? (items.length ? "ok" : "empty_low_confidence");
+	return {
+		request_id: meta.request_id ?? `r-site-${Date.now().toString(36)}-${++localRequests}`,
+		feature: meta.feature ?? feature,
+		villager_id: meta.villager_id,
+		status,
+		items,
+		model_version: meta.model_version
+	};
+}
+
+const abortable = <T>(promise: Promise<T>, signal: AbortSignal) => new Promise<T>((resolve, reject) => {
+	if (signal.aborted) {
+		reject(new DOMException("Aborted", "AbortError"));
+		return;
+	}
+	signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+	promise.then(resolve, reject);
+});
 
 type LocalSettings = {
 	isNew: boolean;
@@ -122,6 +171,7 @@ export class HttpStore implements StoreApi {
 	private redirect: (url: string) => void;
 	private token: string | null = null;
 	private prices = new Map<string, number>();
+	private homeLists: { limit: number; at: number; lists: Promise<Record<string, RawReco>> } | null = null;
 
 	constructor(base: string, fetcher: typeof fetch = (...args) => fetch(...args), redirect = (url: string) => window.location.assign(url)) {
 		this.base = `${base}/api/v1`;
@@ -196,16 +246,19 @@ export class HttpStore implements StoreApi {
 	}
 
 	async signIn(villagerId: string) {
+		this.homeLists = null;
 		this.token = await this.request<string>("POST", "/user/login", { ID: villagerId.trim().toUpperCase() });
 		return this.currentVillager();
 	}
 
 	async createVillager() {
+		this.homeLists = null;
 		this.token = await this.request<string>("POST", "/user/register");
 		return this.currentVillager(true);
 	}
 
 	async saveProfile(villager: Villager) {
+		this.homeLists = null;
 		const { id, isNew, onboarded, consents, display, preferences } = villager;
 		writeJson(settingsKey(id), { isNew, onboarded, consents, display });
 		await this.request<void>("PUT", "/user/info", {
@@ -218,19 +271,36 @@ export class HttpStore implements StoreApi {
 		return villager;
 	}
 
-	recommend(_villagerId: string, query: RecoQuery, signal: AbortSignal) {
-		const params = new URLSearchParams({ limit: String(query.limit) });
-		if (query.productId) {
-			params.set("product_id", query.productId);
+	private loadHomeLists(limit: number) {
+		const now = Date.now();
+		if (!this.homeLists || this.homeLists.limit !== limit || now - this.homeLists.at > HOME_LISTS_MS) {
+			const lists = this.request<Record<string, RawReco>>("GET", `/recommendations?limit=${limit}`);
+			const entry = { limit, at: now, lists };
+			lists.catch(() => {
+				if (this.homeLists === entry) {
+					this.homeLists = null;
+				}
+			});
+			this.homeLists = entry;
 		}
-		if (query.context) {
-			params.set("context", query.context);
-		}
-		return this.request<RecoResponse>("GET", `/recommendations/${query.endpoint}?${params}`, undefined, signal);
+		return this.homeLists.lists;
 	}
 
-	rerank(_villagerId: string, productIds: string[], signal: AbortSignal) {
-		return this.request<RerankResponse>("POST", "/recommendations/rerank", { product_ids: productIds }, signal);
+	async recommend(_villagerId: string, query: RecoQuery, signal: AbortSignal): Promise<RecoResponse> {
+		if (query.endpoint === "similar") {
+			const params = new URLSearchParams({ limit: String(query.limit) });
+			const article = await this.request<{ Similar?: RawReco }>("GET", `/article/${encodeURIComponent(query.productId ?? "")}?${params}`, undefined, signal);
+			const response = toReco(article?.Similar, query.context ? "replace" : "similar");
+			return { ...response, items: response.items.filter((item) => item.product_id !== query.productId).slice(0, query.limit) };
+		}
+		const { key, feature } = HOME_KEYS[query.endpoint];
+		const lists = await abortable(this.loadHomeLists(query.limit), signal);
+		const response = toReco(lists?.[key], feature);
+		return { ...response, items: response.items.slice(0, query.limit) };
+	}
+
+	async rerank(): Promise<RerankResponse> {
+		throw new ApiError("not_available", "Search results are already ordered by the articles route");
 	}
 
 	private async knownPrices() {
@@ -241,6 +311,7 @@ export class HttpStore implements StoreApi {
 	}
 
 	async checkout(_villagerId: string, lines: CartLine[]): Promise<Order> {
+		this.homeLists = null;
 		const prices = await this.knownPrices();
 		const articles: Record<string, number> = {};
 		for (const line of lines) {
