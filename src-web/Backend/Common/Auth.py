@@ -28,10 +28,7 @@ class JWT:
 
 	@staticmethod
 	def verify(JWT: str) -> str:
-		""" # Flowshopper WARNING:
-		Currently unknown if we will use PostgreSQL for the database. **NO CHECKS ARE MADE TO VERIFY THE USER EXISTS!  
-		This will cause problems if a Token is reused after a user was deleted.
-		"""
+		""" Returns the user's UID if valid token """
 		try:
 			Token: dict[str, Any] = jwt.decode(
 				jwt=JWT,
@@ -51,9 +48,8 @@ class JWT:
 			if ((Token["exp"] - Token["iat"]) != ENV.JWT_EXPIRE): raise ExceptionAPI(400, "Outdated or invalid Token, an unexpected expiration value was found.");
 			if (Time.Unix.now() > Token["exp"]): raise ExceptionAPI(400, "Token has expired, please log in again.");
 
-			# R: list[tuple[Any, ...]] | None = DB.query("SELECT username FROM users WHERE id=%s", (Token["uuid"]));
-			# if (not R): raise ExceptionAPI(500, "Database returned nothing while attempting to acquire the user's information!");
-			# if (len(R) == 0): raise ExceptionAPI(404, f"User of UUID {Token['uuid']} was not found.");
+
+			if (not File.exists(f"Data/Users/{Token['uuid']}.json")): raise ExceptionAPI(404, "User does not exist.");
 
 			return Token["uuid"];
 		except Exception as E: raise E;
