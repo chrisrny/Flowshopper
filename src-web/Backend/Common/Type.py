@@ -87,10 +87,10 @@ class Response:
 
 
 	class Recommendations(TypedDict):
-		MOST_BOUGHT_ISLAND: list[str];
-		MOST_BOUGHT_VILLAGER: list[str];
-		BUY_IT_AGAIN: list[str];
-		FOR_YOU: list[str];
+		MOST_BOUGHT_ISLAND: list[RecoEvent];
+		MOST_BOUGHT_VILLAGER: list[RecoEvent];
+		BUY_IT_AGAIN: list[RecoEvent];
+		FOR_YOU: list[RecoEvent];
 
 
 
@@ -100,7 +100,7 @@ class Response:
 
 
 class Data:
-	class User(TypedDict):
+	class User(TypedDict): # TODO: Edit CONTRACT.md, there's an error, the top class is Response which is wrong.
 		""" Use this for `/v1/user/data`, this is also what is stored locally """
 		ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
 		Diets: list[DIET];
@@ -143,7 +143,7 @@ class Data:
 		Protein: float | None; # Grams
 		Fiber: float | None; # Grams
 		Nutriscore: NUTRISCORE;
-		Similar: list[str]; # Other articles, received from reco system.
+		Similar: list[RecoEvent]; # Other articles, received from reco system.
 
 
 
@@ -153,10 +153,29 @@ class Data:
 
 
 class Request:
+	class User(TypedDict): # TODO: Edit CONTRACT.md, there's an error, the top class is Response which is wrong.
+		Diets: list[DIET];
+		Allergies: list[ALLERGEN];
+		Categories: list[CATEGORY | SUBCATEGORY];
+		Consent_Personalization: bool;
+		Consent_Analytics: bool;
+
+
+
 	class User_Login(TypedDict):
 		ID: str;
 
 
+
+	class Telemetry(TypedDict):
+		Event: Literal["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"];
+		Data: str; # Either article id, or search query depending on value of Event.
+		Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None
+
+
+
+	class Checkout(TypedDict):
+		Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
 
 
 
@@ -171,3 +190,10 @@ class Telemetry(TypedDict):
 	CLICK_RECOMMEND: list[str];
 	CLICK_ARTICLE: list[str];
 	DISMISS: list[str];
+
+
+
+class RecoEvent(TypedDict):
+	Data: str; # Either article id, or search query depending on value of Event.
+	Reason: str | None;
+	Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
