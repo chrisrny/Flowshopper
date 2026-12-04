@@ -34,6 +34,25 @@ def restUserData(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Dat
 
 
 
+@API.put("/v1/user/info")
+def restUserEdit(DATA: Type.Request.User, TOKEN: str = fastapi.Header(alias="Authorization")) -> fastapi.Response:
+	""" Edit user information. """
+	uJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
+	Log.info(f"{uJSON['ID']} is editing their account...");
+
+	# FastAPI is goated and we can blindly trust `DATA` because it already is verified and sanitized.
+	uJSON["Diets"] = DATA["Diets"];
+	uJSON["Allergies"] = DATA["Allergies"];
+	uJSON["Categories"] = DATA["Categories"];
+	uJSON["Consent_Personalization"] = DATA["Consent_Personalization"];
+	uJSON["Consent_Analytics"] = DATA["Consent_Analytics"];
+
+	Data.User.write(uJSON["ID"], uJSON);
+	Log.ok();
+	return fastapi.Response(status_code=200);
+
+
+
 @API.delete("/v1/user")
 def restUserDelete(TOKEN: str = fastapi.Header(alias="Authorization")) -> fastapi.Response:
 	""" Delete all user information. """
@@ -51,3 +70,5 @@ def restUserDelete(TOKEN: str = fastapi.Header(alias="Authorization")) -> fastap
 	except Exception as E: Log.exception(E);
 
 	return fastapi.Response(status_code=204);
+
+
