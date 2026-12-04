@@ -253,7 +253,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		Edit user information (most specifically their preferences and consents), at any time. The backend forwards the preferences and `Consent_Personalization` to the recommendation service (`PUT /villagers/{villager_id}/preferences`, field `personalization_consent`, section 6): when it is `false`, the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).  
 		##### HEADERS:
 			`Authorization`: `[JWT String]`
-		##### RESPONSE:
+		##### BODY:
 		```python
 		class Data:
 			class User(TypedDict):
