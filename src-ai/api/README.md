@@ -18,6 +18,8 @@ Loading takes about 15 s; until then routes answer `503 model_not_loaded` and `G
 | `/recommendations/similar` | TF-IDF on product texts | |
 | `POST /recommendations/rerank` | Usual products first | order unchanged |
 
+Cold start: what villagers with the same declared diets, allergens and favorite categories buy, then popularity (best cold start model, see `src-ai/discovery/README.md`).
+
 Also `POST /villagers` (201, or 200 if it exists), `PUT /villagers/{id}/preferences`, `DELETE /villagers/{id}` (204),
 `POST /events` (202) and `GET /health`.
 
