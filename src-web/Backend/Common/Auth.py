@@ -52,5 +52,5 @@ class JWT:
 			PATH: str = f"Data/Users/{Token['uuid']}.json";
 			if (not File.exists(PATH)): raise ExceptionAPI(404, "User does not exist.");
 
-			return cast(Type.Data.User, File.readJSON(PATH));
+			return cast(Type.Data.User, File.readJSON(PATH)); # Note: could probably use Data.User.read() instead
 		except Exception as E: raise E;
