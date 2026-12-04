@@ -64,7 +64,7 @@ Erasing a villager also removes their dismissed products and paid orders.
 
 ## Response times
 
-`python3 src-ai/run_api_benchmark.py` (200 calls per route, no network): median 2.1–6.3 ms, p95 at most 12.8 ms
+`python3 src-ai/run_api_benchmark.py` (200 calls per route, no network): median 2.0–6.1 ms, p95 at most 12.2 ms
 (for-you and similar are the slowest).
 
 ## Tests
