@@ -179,8 +179,6 @@ Score: `buy_it_again` returns the predicted probability and `similar` the simila
 ```
 
 - Only what the villager states is sent. The site never sends something it guessed.
-- The body replaces all the preferences: a missing field goes back to its default (no diet, no allergen, no favorite category, consent `true`, `max_suggestions` 5). The response echoes the saved preferences.
-- `max_suggestions` (1 to 10) is optional: the site may also send `limit` on every request (D-003); `limit` always wins.
 - Allowed values (vocabulary of the provided CSV files; in the CSV, multiple values are separated by `|`, in the API they are JSON arrays):
   - `allergens`: `celery`, `crustaceans`, `eggs`, `fish`, `gluten`, `milk`, `molluscs`, `mustard`, `nuts`, `peanuts`, `sesame`, `soy`, `sulphites`.
   - `diets`: `vegetarian`, `vegan`, `gluten_free` (matched against the catalog `labels`).
@@ -195,7 +193,7 @@ The site sends `stock_changed` events (section 4). An out-of-stock product is ne
 
 ### Erasure
 
-`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's preferences and any per-villager data at once: every later recommendation or preferences request for them answers `404 unknown_villager`, and their events are rejected in the `/events` response. If the same identifier is declared again, it starts with no history. Their past orders still count in the global statistics (popularity, collaborative filtering) until the next retraining. **TODO (AI):** keep the list of erased villagers on disk so that retraining excludes their orders.
+`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's events, preferences and any per-villager data. Their past orders no longer count in their own recommendations. **Proposal of the AI team (to confirm with the Web team):** their orders are also removed from the global statistics (popularity, collaborative filtering) at the next model update, so that nothing about them stays in the service. The response is sent once their data is deleted from the service's storage; models trained before the erasure are retrained within 24 h.
 
 ## 7. Real-time messages
 
