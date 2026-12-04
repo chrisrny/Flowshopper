@@ -244,7 +244,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 				ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
 				Diets: list[DIET];
 				Allergies: list[ALLERGEN];
-				Categories: list[CATEGORY];
+				Categories: list[CATEGORY | SUBCATEGORY];
 				Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
 				Consent_Personalization: bool; # personalized suggestions + events sent to the recommendation service
 				Consent_Analytics: bool; # product analytics
@@ -259,7 +259,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 			class User(TypedDict):
 				Diets: list[DIET];
 				Allergies: list[ALLERGEN];
-				Categories: list[CATEGORY];
+				Categories: list[CATEGORY | SUBCATEGORY];
 				Consent_Personalization: bool;
 				Consent_Analytics: bool;
 		```
