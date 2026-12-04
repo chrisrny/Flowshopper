@@ -6,8 +6,8 @@
 
 ## 1. Version
 
-- **Current version:** 0.5.0 (draft)
-- **Date:** 2026-12-03
+- **Current version:** 0.3.3 (draft)
+- **Date:** 2026-11-25
 - **Status:** draft for the mid-term review, open for discussion. Nothing is frozen before version 1.0.0.
 
 Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other team's code (renamed field, removed endpoint). MINOR = an addition that does not break anything (new optional field, new endpoint). PATCH = wording or clarification only.  
@@ -17,7 +17,6 @@ Versioning rule: `MAJOR.MINOR.PATCH`. MAJOR = a change that breaks the other tea
 
 | Version | Date | Change | DECISIONS.md entry |
 |---|---|---|---|
-| 0.5.0 | 2026-12-03 | Real recommendation service (`src-ai/serve.py`) replaces the mock: `context` replaces `reason` on "Replace with…", any unique identifier for new villagers, empty allergen field = unknown, `POST /villagers` idempotent (200/201), `internal_error` (500), `GET /health`, measured response times. (0.4.0 is the Web team's version, PR #10.) | D-001, D-002, D-003, D-004 |
 | 0.3.3 | 2026-11-30 | Specify format for naming PRs according to Git Karma and our different teams |
 | 0.3.2 | 2026-11-25 | Work from AI / Web team should be in their independent "main" branch unless necessary. |
 | 0.3.1 | 2026-11-25 | Add missing changelog inside the `CONTRACT.md` file |
@@ -88,11 +87,9 @@ Base URL: configured on the site side by an environment variable (e.g. `RECO_API
 
 ### Common rules
 
-- Every request may take `limit` (1 to 10): lists stay short. Without `limit`, the service uses the villager's `max_suggestions` (section 6) if declared, else **5**.
+- Every request may take `limit` (default **5**, maximum 10): lists stay short.
 - Every recommended product comes with a `reason` meant to be shown to the villager as is, in plain words.
-- The service **never** returns a product that contains an allergen declared by the villager. A product whose allergen field is unknown (empty in the catalog, see section 6) is treated as unsafe and is not returned to a villager who has declared allergies.
-- Recommendation lists never contain an out-of-stock product (`rerank` only reorders the products it receives).
-- Allergens and stock are filtered **before** the list is cut at `limit`, so a list is only shorter than `limit` when not enough products pass the filters.
+- The service **never** returns a product that contains an allergen declared by the villager. A product whose allergen field is unknown is treated as unsafe and is not returned to a villager who has declared allergies.
 - Every response carries a `request_id`, sent back by the site in the `reco_*` events.
 - When the service has nothing reliable to say, it returns an **empty list with a `status` explaining why** — the site then simply shows nothing.
 
@@ -124,45 +121,39 @@ All errors have the same shape: `{ "error": "<code>", "message": "<human-readabl
 | HTTP | `error` | When |
 |---|---|---|
 | 400 | `invalid_parameter` | Missing or invalid parameter (e.g. `limit` = 0) |
-| 404 | `unknown_villager` | The `villager_id` was never created, or was erased |
+| 404 | `unknown_villager` | The `villager_id` does not exist and was never created |
 | 404 | `unknown_product` | The `product_id` is not in the catalog |
 | 404 | `unknown_endpoint` | The path is not an endpoint of this contract version |
-| 500 | `internal_error` | Unexpected bug in the service (still in this format, never a generic error page) |
-| 503 | `model_not_loaded` | The service is starting (models load in about 15 s) or loading failed |
-
-`GET /health` → `{ "status": "loading" | "ready" | "error", "load_seconds", "error" }`, to know when the service can answer.
+| 503 | `model_not_loaded` | The service is starting or the model files are missing |
 
 If the service does not answer within the timeout, the site shows no suggestion and keeps working.
 
 ### Endpoints
 
-| Feature | Request | Reason example | Measured time (median / p95) |
+| Feature | Request | Reason example | Target response time (to be measured) |
 |---|---|---|---|
-| Popular on the island | `GET /recommendations/popular?villager_id=V-0042&limit=5` (`villager_id` optional, used only for the allergen filter) | "Bought by 34 villagers in the last 30 days" | 2.4 / 2.9 ms |
-| Your usual products | `GET /recommendations/usual?villager_id=V-0042&limit=5` | "In 8 of your last 10 orders" | 2.4 / 3.0 ms |
-| Buy it again ("Don't forget…") | `GET /recommendations/buy-it-again?villager_id=V-0042&limit=5` | "You usually buy it every 14 days, last time was 11 days ago" | 3.8 / 8.3 ms |
-| Similar products | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&limit=5` (`villager_id` optional, used for the allergen and diet filter: every product carries the villager's declared diets, a vegan product also counts as vegetarian) | "Similar name and description" | 5.6 / 12.8 ms |
-| Replace with… | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&context=out_of_stock` (`context` = `out_of_stock` or `allergen`; the response has `feature: "replace"`). The old name `reason` is still accepted until 1.0.0. | "Similar name and description" | same as similar |
-| Picked for you | `GET /recommendations/for-you?villager_id=V-0042&limit=5` | "Often bought with products in your past orders" | 6.3 / 11.8 ms |
-| Cold start | Same endpoints: the service switches by itself according to the villager's history and sets `status` (`fallback_popular`, …) | "Popular with other villagers" | same as the endpoint |
-| Search reordering | `POST /recommendations/rerank` with `{ "villager_id": "V-0042", "product_ids": ["FS-0001", "FS-0002", …] }` → `{ request_id, feature: "search", villager_id, status, product_ids }`: the same products, reordered, none added or removed (allergen products are not removed from search, only the site decides how to show them). An unknown product id → `404 unknown_product`. | (no reason shown) | 2.1 / 2.6 ms |
+| Popular on the island | `GET /recommendations/popular?villager_id=V-0042&limit=5` (`villager_id` optional, used only for the allergen filter) | "Bought by 34 villagers this month" | < 100 ms |
+| Your usual products | `GET /recommendations/usual?villager_id=V-0042&limit=5` | "In 8 of your last 10 orders" | < 100 ms |
+| Buy it again ("Don't forget…") | `GET /recommendations/buy-it-again?villager_id=V-0042&limit=5` | "You usually buy it every 2 weeks, last time was 15 days ago" | < 200 ms |
+| Similar products | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&limit=5` (`villager_id` optional, used for the allergen and diet filter) | "Same kind of bread, cheaper: 83 bells instead of 173" | < 200 ms |
+| Replace with… | `GET /recommendations/similar?product_id=FS-0001&villager_id=V-0042&reason=out_of_stock` (`reason` = `out_of_stock` or `allergen`) | "Like your usual milk, but lactose-free" | < 200 ms |
+| Picked for you | `GET /recommendations/for-you?villager_id=V-0042&limit=5` | "Villagers who buy your usual baguette also buy this" | < 300 ms |
+| Cold start | Same endpoints: the service switches by itself according to the villager's history and sets `status` (`fallback_popular`, …) | "Popular in your favorite category: Fruits" | < 200 ms |
+| Search reordering | `POST /recommendations/rerank` with `{ "villager_id": "V-0042", "product_ids": ["FS-0001", "FS-0002", …] }` → `{ request_id, feature: "search", villager_id, status, product_ids }`: the same products, reordered, none added or removed (allergen products are not removed from search, only the site decides how to show them) | (no reason shown) | < 150 ms |
 
-Response times are measured by `python3 src-ai/run_api_benchmark.py` (200 calls per route on the full data, inside the service, without network), on an AI team machine on 2026-12-03. The method is described in `src-ai/api/README.md`. **TODO (Web):** measure from the site's backend.
-
-Score: `buy_it_again` returns the predicted probability and `similar` the similarity; the other features only rank products, so their score is 1 for the first product, then evenly down.
+The response times above are **targets**. They will be replaced by measured values (median and 95th percentile, on both teams' machines) as soon as each real model is served; the measurement method will be described in the AI team's README.
 
 ## 6. Villager data
 
 ### Identifiers
 
-- A villager of the provided purchase history keeps **the same identifier** on the site: `villager_id` = column `user_id` of `flowshopper_users.csv` and `flowshopper_orders.csv` (format `V-0001` … `V-1000`, 1000 villagers). The subject requires it ("Villager accounts are the villagers of the provided purchase history, with the same identifiers"): with another identifier, the service cannot find their past orders.
-- A **new** villager can have any unique identifier chosen by the site (for example the site's account UUID): a non-empty string of at most 64 characters, without `/`. The site keeps any mapping between its own account ids and `villager_id` on its side.
+- A villager of the provided purchase history keeps **the same identifier** on the site: `villager_id` = column `user_id` of `flowshopper_users.csv` and `flowshopper_orders.csv` (format `V-0001` … `V-1000`, 1000 villagers).
 - Products are identified by the column `id` of `flowshopper_catalog.csv` (format `FS-0001`, 896 products), called `product_id` in the API and in `flowshopper_orders.csv`.
 - The declared preferences of the 1000 existing villagers are those of `flowshopper_users.csv` (`declared_diets`, `declared_allergens`, `favorite_categories`).
 
 ### New villager
 
-`POST /villagers` with `{ "villager_id": "<new id generated by the site>" }` → `201 Created` with `{ "villager_id", "created": true }`, or `200 OK` with `"created": false` if the villager already exists (so the site can declare villagers again after a service restart). A new villager has no history: `usual` and `for-you` answer with cold-start strategies (`fallback_popular`), `buy-it-again` answers `empty_not_enough_history`. Orders of a new villager are used at the next retraining.
+`POST /villagers` with `{ "villager_id": "<new id generated by the site>" }` → `201 Created`. A new villager has no history: the service answers with cold-start strategies until they have orders.
 
 ### Declared preferences
 
@@ -184,7 +175,10 @@ Score: `buy_it_again` returns the predicted probability and `similar` the simila
   - `diets`: `vegetarian`, `vegan`, `gluten_free` (matched against the catalog `labels`).
   - `favorite_categories`: the catalog `subcategory` values: `Baby`, `Bakery`, `Cleaning`, `Dairy & Eggs`, `Frozen`, `Fruits & Vegetables`, `Hair & Body`, `Hygiene`, `Juices & Smoothies`, `Meat & Fish`, `Oral Care`, `Pantry`, `Paper & Kitchen`, `Pet`, `Snacks & Sweets`, `Water & Soft Drinks`.
 - An unknown value is rejected with `400 invalid_parameter`.
-- **Empty allergen field (DECISIONS.md D-004):** 603 of the 896 catalog products have an empty `allergens` field, with no separate "unknown" marker. The service treats an empty field as **unknown, so not safe**: those products are not recommended to the 137 villagers who declared allergens, and are recommended normally to the others. Reasons never say "safe for you", only what the catalog says. Measured cost on the evaluation protocol: Precision@5 drops by at most 0.018.
+- **Empty allergen field (DECISIONS.md D-004, pending confirmation):** 603 of the 896 catalog products have an empty `allergens` field: all Household, Personal Care and Pet products, 28 of 30 Baby, 59 of 65 Beverages, 286 of 571 Food (mostly Pantry, Fruits & Vegetables). The CSV has no separate "unknown" marker. Until the staff confirm its meaning:
+  - the service treats an empty field as **"no allergen declared by the manufacturer"** and keeps applying the allergen filter on the other products;
+  - every reason that mentions allergens is worded on what the catalog says ("no allergen listed"), never "safe for you";
+  - if the staff answer that empty means "unknown", the service will exclude those products for the 137 villagers who declared allergens, and the contract will move to 0.2.0.
 - `personalization_consent: false` → the service only returns non-personalized suggestions (popular products, still filtered by declared allergens).
 
 ### Live stock
@@ -205,8 +199,7 @@ What the AI side needs to know: when the service receives `stock_changed` or new
 
 | Mock | Owner | Where | How it stays in line with the contract |
 |---|---|---|---|
-| Real recommendation service (replaces the mock) | AI team | `src-ai/serve.py`. Run: `pip install -r src-ai/requirements.txt` then `python3 src-ai/serve.py`, port 8000 or `RECO_API_PORT`; documentation of every route on `/docs` | Implements sections 4 to 6 of this version, tested by `test/ai/test_api.py`. |
-| Mock of the recommendation API (used by the Web team) | AI team | `reco-service/mock/mock_server.py` in this repository. Run: `python3 reco-service/mock/mock_server.py` (Python 3.8+, no install), port 8000 or `RECO_MOCK_PORT` | Serves every endpoint of sections 4 to 6 with one fixed answer each, in the response format of section 5, using real catalog identifiers. It declares `mock-0.1.0` in `model_version`. Since 0.5.0 the real service is the reference; the mock is kept for tests without the models and is no longer updated. |
+| Mock of the recommendation API (used by the Web team) | AI team | `reco-service/mock/mock_server.py` in this repository. Run: `python3 reco-service/mock/mock_server.py` (Python 3.8+, no install), port 8000 or `RECO_MOCK_PORT` | Serves every endpoint of sections 4 to 6 with one fixed answer each, in the response format of section 5, using real catalog identifiers. It declares `mock-0.1.0` in `model_version`; each contract change updates the mock in the same commit. |
 | Mock of the site events (used by the AI team) | Web team / simulator | **TODO:** repository and folder | Generates events in the envelope of section 4 |
 
 **TODO (both):** move the JSON examples of this document to a shared `contract/` folder used by both mocks and by tests.
