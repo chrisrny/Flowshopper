@@ -371,6 +371,21 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		Stripe sandbox & testing documentation needs to be read, the response will likely be an URL that is redirecting the user, after the payment is done it should be redirecting to a specific OAUTH2 endpoint on the Backend server that ***HAS NOT BE DEFINED IN THIS FILE YET*** which will then dictate whenever the purchase was successful or not.
 	- #### [GET] `/v1/stripe`
 		TO BE DONE, SEE ABOVE
+	- #### [GET] `/v1/order/{ID}`
+		Get user information.  
+		##### HEADERS:
+			`Authorization`: `[JWT String]`
+		##### QUERY:
+			`ID`: `[str]` // "O-XXXXXX" format
+		##### RESPONSE:
+		```python
+		class Data:
+			class Order(TypedDict):
+				ID: str; # "O-XXXXXX"
+				UID: str; # "U-XXXX"
+				Date: str; # "YYYY-MM-DD"
+				Articles: dict[str, int]; # Key Name correspond to article ID, Key Value corresponds to quantity.
+		```
 
 - #### Extra Data Types Classes used:
 	These are primarily data Literals for strings that you should be expecting.
