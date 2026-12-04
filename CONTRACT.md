@@ -196,7 +196,7 @@ The site sends `stock_changed` events (section 4). An out-of-stock product is ne
 
 ### Erasure
 
-`DELETE /villagers/{villager_id}` → `204 No Content`. The service deletes the villager's preferences and any per-villager data at once: every later recommendation or preferences request for them answers `404 unknown_villager`, and their events are rejected in the `/events` response. If the same identifier is declared again, it starts with no history. Their past orders still count in the global statistics (popularity, collaborative filtering) until the next retraining. **TODO (AI):** keep the list of erased villagers on disk so that retraining excludes their orders.
+`DELETE /v1/user` → `204 No Content`. The service deletes the villager's preferences and any per-villager data at once: every later recommendation or preferences request for them answers `404 unknown_villager`, and their events are rejected in the `/events` response. If the same identifier is declared again, it starts with no history. Their past orders still count in the global statistics (popularity, collaborative filtering) until the next retraining, but the orders' data will be already immediately erased. **TODO (AI):** keep the list of erased villagers on disk so that retraining excludes their orders.
 
 ## 7. Real-time messages
 
