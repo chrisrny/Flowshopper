@@ -1,5 +1,5 @@
 from .Globals import *;
-#from . import DB;
+from . import Type;
 
 
 import jwt;
@@ -27,8 +27,8 @@ class JWT:
 
 
 	@staticmethod
-	def verify(JWT: str) -> str:
-		""" Returns the user's UID if valid token """
+	def verify(JWT: str) -> Type.Data.User:
+		""" Returns the user's data if valid token """
 		try:
 			Token: dict[str, Any] = jwt.decode(
 				jwt=JWT,
@@ -49,7 +49,8 @@ class JWT:
 			if (Time.Unix.now() > Token["exp"]): raise ExceptionAPI(400, "Token has expired, please log in again.");
 
 
-			if (not File.exists(f"Data/Users/{Token['uuid']}.json")): raise ExceptionAPI(404, "User does not exist.");
+			PATH: str = f"Data/Users/{Token['uuid']}.json";
+			if (not File.exists(PATH)): raise ExceptionAPI(404, "User does not exist.");
 
-			return Token["uuid"];
+			return cast(Type.Data.User, File.readJSON(PATH));
 		except Exception as E: raise E;
