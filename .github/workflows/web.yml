@@ -6,7 +6,7 @@ on:
     paths:
       - "src-web/**"
       - "test/web/**"
-      - "flowshopper_resources/**"
+      - "assets/**"
       - ".github/workflows/web.yml"
   push:
     branches: [main-web]

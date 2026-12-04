@@ -3,7 +3,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const dataDir = resolve(root, process.env.MOCK_DATA_DIR ?? "../flowshopper_resources");
+const dataDir = [process.env.MOCK_DATA_DIR, "../assets/flowshopper_resources", "../assets", "../flowshopper_resources"]
+	.filter(Boolean)
+	.map((dir) => resolve(root, dir))
+	.find((dir) => existsSync(join(dir, "flowshopper_catalog.csv"))) ?? resolve(root, process.env.MOCK_DATA_DIR ?? "../assets");
 const outDir = join(root, "public", "mock");
 const ifMissing = process.argv.includes("--if-missing");
 
