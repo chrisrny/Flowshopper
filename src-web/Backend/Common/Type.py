@@ -75,9 +75,14 @@ class Response:
 
 
 
-	class My_Data(TypedDict):
-		User: Data.User; # same as [GET] /v1/user/info, consents included
-		Sent_To_Recommendation: dict; # declared preferences and events sent to the recommendation service (section 4)
+	class User(TypedDict):
+		"""" Use this for `/v1/user/info` """
+		ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
+		Diets: list[DIET];
+		Allergies: list[ALLERGEN];
+		Categories: list[CATEGORY | SUBCATEGORY];
+		Consent_Personalization: bool; # personalized suggestions + events sent to the recommendation service
+		Consent_Analytics: bool; # product analytics
 
 
 
@@ -88,6 +93,7 @@ class Response:
 
 class Data:
 	class User(TypedDict):
+		""" Use this for `/v1/user/data`, this is also what is stored locally """
 		ID: str; # Format V-XXXX but anything works since it looks up for a corresponding JSON file of that name
 		Diets: list[DIET];
 		Allergies: list[ALLERGEN];
@@ -95,6 +101,7 @@ class Data:
 		Orders: list[str]; # Orders are in the format O-XXXXXX but anything works since it looks up for a corresponding JSON file of that name
 		Consent_Personalization: bool; # personalized suggestions + events sent to the recommendation service
 		Consent_Analytics: bool; # product analytics
+		Telemetry: Telemetry;
 
 
 
@@ -128,6 +135,7 @@ class Data:
 		Protein: float | None; # Grams
 		Fiber: float | None; # Grams
 		Nutriscore: NUTRISCORE;
+		Similar: list[str]; # Other articles, received from reco system.
 
 
 
@@ -139,3 +147,19 @@ class Data:
 class Request:
 	class User_Login(TypedDict):
 		ID: str;
+
+
+
+
+
+
+
+
+class Telemetry(TypedDict):
+	# Intermediate TypedDict
+	CART_ADD: list[str]; 
+	CART_REMOVE: list[str];
+	SEARCH: list[str];
+	CLICK_RECOMMEND: list[str];
+	CLICK_ARTICLE: list[str];
+	DISMISS: list[str];
