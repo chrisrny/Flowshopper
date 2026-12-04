@@ -392,5 +392,5 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 		```
 	- #### Article Nutriscore
 		```python
-		NUTRISCORE = Literal["A", "B", "C", "D", "E"];
+		NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
 		```
