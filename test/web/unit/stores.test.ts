@@ -76,21 +76,84 @@ describe("mock store", () => {
 
 describe("http store", () => {
 	const reply = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+	const article = (id: string) => ({ ID: id, Name: `Product ${id}`, Brand: "Nook", Category: "Food", Subcategory: "Bakery", Description: "", Size: 500, Unit: "g", Price: 100, Price_Unit: 200, Labels: "vegan|gluten_free", Allergens: [], Stock: 4, Energy: 250, Fat: 1, Saturated: 0.5, Sugars: 2, Salt: 1, Protein: 8, Fiber: null, Nutriscore: "B" });
+	const user = { ID: "V-0001", Diets: ["vegan"], Allergies: ["milk"], Categories: ["Bakery"], Orders: ["O-000001"] };
 
-	it("calls the web backend and never the recommendation service directly", async () => {
-		const fetcher = vi.fn(async () => reply(200, { ok: true }));
+	const backend = () => vi.fn(async (url: string, init?: RequestInit) => {
+		const path = url.replace("http://api/api/v1", "");
+		if (path.startsWith("/articles")) {
+			const page = Number(new URL(url).searchParams.get("page"));
+			return reply(200, { page, page_total: 2, results: 3, info: page === 0 ? [article("FS-0001"), article("FS-0002")] : [article("FS-0002"), article("FS-0003")] });
+		}
+		if (path === "/user/login" || path === "/user/register") {
+			return reply(200, { data: "jwt-token" });
+		}
+		if (path === "/user/info" && init?.method === "GET") {
+			return reply(200, { data: user });
+		}
+		if (path === "/user/data") {
+			return reply(200, { data: { User: user, Orders: [{ ID: "O-1", Date: "2026-12-01", Articles: [{ ID: "FS-0001", Quantity: 2, Price: 100 }], Total: 200 }], Past_Orders: 12, Events: [{ Batch: { batch_id: "b-1", sent_at: "", simulated: false, channel: "reco", events: [] }, Result: "accepted", At: "2026-12-01" }] } });
+		}
+		if (path === "/checkout") {
+			return reply(200, { data: null });
+		}
+		return init?.method === "GET" || path.startsWith("/recommendations") ? reply(200, { ok: true }) : reply(204);
+	});
+
+	it("follows the routes of the contract and sends the token", async () => {
+		const fetcher = backend();
 		const store = new HttpStore("http://api", fetcher as unknown as typeof fetch);
+		const products = await store.loadCatalog();
+		expect(products.map((p) => p.id)).toEqual(["FS-0001", "FS-0002", "FS-0003"]);
+		expect(products[0]).toMatchObject({ unitPriceBasis: "per kg", labels: ["vegan", "gluten_free"], nutrition: { energyKcal: 250, fiber: null }, nutriscore: "B" });
+		const villager = await store.signIn(" v-0001 ");
+		expect(villager).toMatchObject({ id: "V-0001", preferences: { diets: ["vegan"], allergens: ["milk"], favoriteCategories: ["Bakery"] }, consents: { personalization: false } });
 		await store.recommend("V-0001", { endpoint: "similar", productId: "FS-0001", context: "allergen", limit: 3 }, signal());
 		await store.rerank("V-0001", ["FS-0001"], signal());
-		await store.signIn(" v-0001 ");
-		await store.loadCatalog();
-		await store.createVillager();
-		await store.checkout("V-0001", []);
-		await store.getMyData("V-0001");
 		await store.sendEvents({ batch_id: "b", sent_at: "", simulated: false, channel: "reco", events: [] });
-		const urls = fetcher.mock.calls.map((call) => (call as unknown as [string])[0]);
-		expect(urls[0]).toBe("http://api/api/recommendations/similar?limit=3&product_id=FS-0001&context=allergen");
-		expect(urls.every((url) => url.startsWith("http://api/api/"))).toBe(true);
+		const calls = fetcher.mock.calls.map(([url, init]) => [url.replace("http://api/api/v1", ""), init?.method, (init?.headers as Record<string, string>)?.Authorization]);
+		expect(calls).toContainEqual(["/user/login", "POST", undefined]);
+		expect(calls).toContainEqual(["/recommendations/similar?limit=3&product_id=FS-0001&context=allergen", "GET", "jwt-token"]);
+		expect(calls).toContainEqual(["/recommendations/rerank", "POST", "jwt-token"]);
+		expect(calls).toContainEqual(["/events", "POST", "jwt-token"]);
+		expect(JSON.parse(fetcher.mock.calls.find(([url]) => url.endsWith("/user/login"))![1]!.body as string)).toEqual({ ID: "V-0001" });
+	});
+
+	it("saves preferences on the backend and display settings on the device", async () => {
+		const fetcher = backend();
+		const store = new HttpStore("http://api", fetcher as unknown as typeof fetch);
+		const created = await store.createVillager();
+		expect(created.isNew).toBe(true);
+		const saved = await store.saveProfile({ ...created, onboarded: true, consents: { personalization: true, analytics: false }, display: { textSize: "large", fewerSuggestions: true } });
+		const put = fetcher.mock.calls.find(([url, init]) => url.endsWith("/user/info") && init?.method === "PUT")!;
+		expect(JSON.parse(put[1]!.body as string)).toEqual({ Diets: ["vegan"], Allergies: ["milk"], Categories: ["Bakery"], Personalization: true, Analytics: false });
+		expect(saved.onboarded).toBe(true);
+		const again = await store.signIn("V-0001");
+		expect(again).toMatchObject({ onboarded: true, consents: { personalization: true }, display: { textSize: "large" } });
+	});
+
+	it("checks out with the article list and reads my data", async () => {
+		const fetcher = backend();
+		const store = new HttpStore("http://api", fetcher as unknown as typeof fetch);
+		await store.loadCatalog();
+		await store.signIn("V-0001");
+		const order = await store.checkout("V-0001", [{ productId: "FS-0001", quantity: 2, source: "none" }, { productId: "FS-0003", quantity: 1, source: "usual" }]);
+		const post = fetcher.mock.calls.find(([url]) => url.endsWith("/checkout"))!;
+		expect(JSON.parse(post[1]!.body as string)).toEqual({ Articles: ["FS-0001", "FS-0001", "FS-0003"] });
+		expect(order.total).toBe(300);
+		const data = await store.getMyData();
+		expect(data).toMatchObject({ pastOrders: 12, orders: [{ id: "O-1", total: 200, lines: [{ productId: "FS-0001", quantity: 2 }] }], batches: [{ batch: { batch_id: "b-1" }, result: "accepted" }] });
+		await store.erase("V-0001");
+		expect(fetcher.mock.calls.at(-1)).toEqual(["http://api/api/v1/user/info", expect.objectContaining({ method: "DELETE" })]);
+	});
+
+	it("goes to the payment page when checkout returns a link", async () => {
+		const redirect = vi.fn();
+		const store = new HttpStore("http://api", (async () => reply(200, { data: "https://pay.example/session" })) as unknown as typeof fetch, redirect);
+		void store.checkout("V-0001", [{ productId: "FS-0001", quantity: 1, source: "none" }]);
+		await vi.waitFor(() => expect(redirect).toHaveBeenCalledWith("https://pay.example/session"));
+		const confirmed = new HttpStore("http://api", (async () => reply(200, { data: { ID: "O-9", Date: "2026-12-04", Articles: [], Total: 0 } })) as unknown as typeof fetch);
+		await expect(confirmed.checkout("V-0001", [])).resolves.toMatchObject({ id: "O-9" });
 	});
 
 	it("turns errors into explicit reasons", async () => {
@@ -101,15 +164,16 @@ describe("http store", () => {
 		}) as unknown as typeof fetch);
 		await expect(down.loadCatalog()).rejects.toMatchObject({ code: "network_error" });
 		const empty = new HttpStore("http://api", (async () => reply(204)) as unknown as typeof fetch);
-		await expect(empty.erase("V-1")).resolves.toBeUndefined();
-		await expect(empty.saveProfile({ id: "V-1" } as never)).resolves.toBeUndefined();
+		await expect(empty.sendEvents({ batch_id: "b", sent_at: "", simulated: false, channel: "reco", events: [] })).resolves.toBeUndefined();
 	});
 
-	it("uses a beacon when the page closes", () => {
-		const beacon = vi.fn(() => true);
-		Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true });
-		const store = new HttpStore("http://api");
-		expect(store.sendOnExit({ batch_id: "b", sent_at: "", simulated: false, channel: "reco", events: [] })).toBe(true);
-		expect(beacon).toHaveBeenCalledWith("http://api/api/events", expect.any(Blob));
+	it("sends the last events with the token when the page closes", async () => {
+		const fetcher = backend();
+		const store = new HttpStore("http://api", fetcher as unknown as typeof fetch);
+		const batch = { batch_id: "b", sent_at: "", simulated: false, channel: "reco" as const, events: [] };
+		expect(store.sendOnExit(batch)).toBe(false);
+		await store.signIn("V-0001");
+		expect(store.sendOnExit(batch)).toBe(true);
+		expect(fetcher.mock.calls.at(-1)).toEqual(["http://api/api/v1/events", expect.objectContaining({ keepalive: true, headers: expect.objectContaining({ Authorization: "jwt-token" }) })]);
 	});
 });

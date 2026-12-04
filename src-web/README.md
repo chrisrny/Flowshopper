@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. `npm run dev` builds the mock data from `../flowshopper_resources` the first time (`public/mock/`, not committed). Run `npm run mock:data` to rebuild it, then restart the dev server.
+Open http://localhost:5173. `npm run dev` builds the mock data from the CSV files in `../assets` the first time (`public/mock/`, not committed). Run `npm run mock:data` to rebuild it, then restart the dev server.
 
 Example villagers in mock mode: `V-0042` (42 orders), `V-0026` (avoids gluten and nuts), `V-0014` (vegan), `V-0035` (1 order). "Create a new account" makes a `V-N0001`-style villager with no history.
 
@@ -22,7 +22,7 @@ To see the store without the recommendation service, run `localStorage.setItem("
 | Variable | Role | Example |
 |---|---|---|
 | `VITE_API_MODE` | `mock` (in-browser mock from the CSV files) or `http` (web backend) | `mock` |
-| `VITE_API_URL` | Web backend URL, used in `http` mode | `http://localhost:8080` |
+| `VITE_API_URL` | Web backend URL, used in `http` mode (the site calls `<url>/api/v1/...`) | `http://localhost:8080` |
 | `VITE_RECO_TIMEOUT_MS` | Time after which a suggestion block is dropped | `500` |
 | `VITE_RERANK_TIMEOUT_MS` | Time after which search keeps its own order | `200` |
 | `VITE_EVENT_BATCH_SIZE` | Events per batch | `20` |
@@ -30,7 +30,7 @@ To see the store without the recommendation service, run `localStorage.setItem("
 | `VITE_MOCK_RECO_DELAY_MS` | Delay added to mock suggestions, to test timeouts | `0` |
 | `VITE_MOCK_RECO_DOWN` | Mock recommendation service is down | `false` |
 | `WEB_PORT` | Dev server port | `5173` |
-| `MOCK_DATA_DIR` | Folder holding the provided CSV files | `../flowshopper_resources` |
+| `MOCK_DATA_DIR` | Folder holding the provided CSV files (searched two folders deep) | `../assets` |
 
 ## Tests
 
@@ -47,4 +47,4 @@ npm run test:e2e
 
 ## Backend API
 
-The endpoints the frontend expects from the web backend in `http` mode are documented in #10.
+In `http` mode the site uses the routes of section 11 of [CONTRACT.md](../CONTRACT.md) (Web Backend Routes). The JWT returned by `/v1/user/login` and `/v1/user/register` is sent as is in the `Authorization` header. Display settings (text size, fewer suggestions) stay on the device.

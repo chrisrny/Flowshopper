@@ -1,14 +1,144 @@
-import type { CartLine, EventBatch, Order, Product, RecoQuery, RecoResponse, RerankResponse, Villager } from "~/types";
+import { readJson, removeKey, writeJson } from "~/lib/storage";
+import type { Allergen, CartLine, Category, Consents, Diet, Display, EventBatch, Order, Product, RecoQuery, RecoResponse, RerankResponse, SentBatch, Villager } from "~/types";
 import { ApiError, type MyData, type StoreApi } from "./store";
+
+export type Article = {
+	ID: string;
+	Name: string;
+	Brand: string;
+	Category: string;
+	Subcategory: string;
+	Description: string;
+	Size: number;
+	Unit: string;
+	Price: number;
+	Price_Unit: number;
+	Labels: string[] | string;
+	Allergens: string[] | string;
+	Stock: number;
+	Energy: number | null;
+	Fat: number | null;
+	Saturated: number | null;
+	Sugars: number | null;
+	Salt: number | null;
+	Protein: number | null;
+	Fiber: number | null;
+	Nutriscore: string | null;
+};
+
+export type ArticlePage = {
+	page: number;
+	page_total: number;
+	results: number;
+	info: Article[];
+};
+
+export type User = {
+	ID: string;
+	Diets: Diet[];
+	Allergies: Allergen[];
+	Categories: Category[];
+	Orders: string[];
+	Personalization?: boolean;
+	Analytics?: boolean;
+};
+
+export type OrderLine = { ID: string; Quantity: number; Price: number };
+
+export type UserOrder = { ID: string; Date: string; Articles: OrderLine[]; Total: number };
+
+export type EventLog = { Batch: EventBatch; Result: "accepted" | "failed"; At: string };
+
+export type UserData = {
+	User: User;
+	Orders: UserOrder[];
+	Past_Orders: number;
+	Events: EventLog[];
+};
+
+type LocalSettings = {
+	isNew: boolean;
+	onboarded: boolean;
+	consents: Consents;
+	display: Display;
+};
+
+const settingsKey = (id: string) => `fs.http.settings.${id}`;
+
+const defaultSettings = (isNew: boolean): LocalSettings => ({
+	isNew,
+	onboarded: false,
+	consents: { personalization: false, analytics: false },
+	display: { textSize: "normal", fewerSuggestions: false }
+});
+
+const BASIS: Record<string, string> = { g: "per kg", ml: "per L", piece: "per piece" };
+
+const list = (value: string[] | string | null | undefined) => (Array.isArray(value) ? value : (value ?? "").split("|").map((v) => v.trim()).filter(Boolean));
+
+const unwrap = <T>(body: unknown): T => (body && typeof body === "object" && "data" in body ? (body as { data: T }).data : (body as T));
+
+export function toProduct(article: Article): Product {
+	return {
+		id: article.ID,
+		name: article.Name,
+		brand: article.Brand,
+		category: article.Category,
+		subcategory: article.Subcategory,
+		description: article.Description,
+		size: article.Size,
+		unit: article.Unit,
+		price: article.Price,
+		unitPrice: article.Price_Unit,
+		unitPriceBasis: BASIS[article.Unit] ?? `per ${article.Unit}`,
+		labels: list(article.Labels),
+		allergens: list(article.Allergens),
+		stock: article.Stock,
+		nutrition: {
+			energyKcal: article.Energy ?? null,
+			fat: article.Fat ?? null,
+			saturatedFat: article.Saturated ?? null,
+			sugars: article.Sugars ?? null,
+			salt: article.Salt ?? null,
+			protein: article.Protein ?? null,
+			fiber: article.Fiber ?? null
+		},
+		nutriscore: article.Nutriscore || null
+	};
+}
+
+export function toOrder(order: UserOrder): Order {
+	return {
+		id: order.ID,
+		date: order.Date,
+		lines: order.Articles.map((line) => ({ productId: line.ID, quantity: line.Quantity, unitPrice: line.Price })),
+		total: order.Total
+	};
+}
 
 export class HttpStore implements StoreApi {
 	readonly mode = "http" as const;
 	private base: string;
 	private fetcher: typeof fetch;
+	private redirect: (url: string) => void;
+	private token: string | null = null;
+	private prices = new Map<string, number>();
 
-	constructor(base: string, fetcher: typeof fetch = (...args) => fetch(...args)) {
-		this.base = base;
+	constructor(base: string, fetcher: typeof fetch = (...args) => fetch(...args), redirect = (url: string) => window.location.assign(url)) {
+		this.base = `${base}/api/v1`;
 		this.fetcher = fetcher;
+		this.redirect = redirect;
+	}
+
+	private headers(body: unknown): Record<string, string> {
+		const headers: Record<string, string> = {};
+		if (body !== undefined) {
+			headers["Content-Type"] = "application/json";
+		}
+		if (this.token) {
+			headers.Authorization = this.token;
+		}
+		return headers;
 	}
 
 	private async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -17,8 +147,7 @@ export class HttpStore implements StoreApi {
 			response = await this.fetcher(`${this.base}${path}`, {
 				method,
 				signal,
-				credentials: "include",
-				headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+				headers: this.headers(body),
 				body: body === undefined ? undefined : JSON.stringify(body)
 			});
 		} catch (error) {
@@ -34,23 +163,60 @@ export class HttpStore implements StoreApi {
 		if (!response.ok) {
 			throw new ApiError(data?.error ?? "http_error", data?.message ?? `Request failed with status ${response.status}`, response.status);
 		}
-		return data as T;
+		return unwrap<T>(data);
 	}
 
-	loadCatalog() {
-		return this.request<Product[]>("GET", "/api/catalog");
+	private settings(id: string, isNew = false) {
+		return readJson<LocalSettings>(settingsKey(id), defaultSettings(isNew));
 	}
 
-	signIn(villagerId: string) {
-		return this.request<Villager>("POST", "/api/session", { villager_id: villagerId.trim().toUpperCase() });
+	private async currentVillager(isNew = false): Promise<Villager> {
+		const user = await this.request<User>("GET", "/user/info");
+		const settings = this.settings(user.ID, isNew);
+		const consents: Consents = {
+			personalization: user.Personalization ?? settings.consents.personalization,
+			analytics: user.Analytics ?? settings.consents.analytics
+		};
+		return {
+			id: user.ID,
+			isNew: settings.isNew,
+			onboarded: settings.onboarded,
+			preferences: { diets: user.Diets ?? [], allergens: user.Allergies ?? [], favoriteCategories: user.Categories ?? [] },
+			consents,
+			display: settings.display
+		};
 	}
 
-	createVillager() {
-		return this.request<Villager>("POST", "/api/villagers");
+	async loadCatalog() {
+		const first = await this.request<ArticlePage>("GET", "/articles?page=0");
+		const rest = await Promise.all(Array.from({ length: Math.max(0, first.page_total - 1) }, (_, i) => this.request<ArticlePage>("GET", `/articles?page=${i + 1}`)));
+		const seen = new Set<string>();
+		const products = [first, ...rest].flatMap((page) => page.info).filter((article) => !seen.has(article.ID) && seen.add(article.ID)).map(toProduct);
+		this.prices = new Map(products.map((product) => [product.id, product.price]));
+		return products;
 	}
 
-	saveProfile(villager: Villager) {
-		return this.request<Villager>("PUT", `/api/villagers/${encodeURIComponent(villager.id)}/profile`, villager);
+	async signIn(villagerId: string) {
+		this.token = await this.request<string>("POST", "/user/login", { ID: villagerId.trim().toUpperCase() });
+		return this.currentVillager();
+	}
+
+	async createVillager() {
+		this.token = await this.request<string>("POST", "/user/register");
+		return this.currentVillager(true);
+	}
+
+	async saveProfile(villager: Villager) {
+		const { id, isNew, onboarded, consents, display, preferences } = villager;
+		writeJson(settingsKey(id), { isNew, onboarded, consents, display });
+		await this.request<void>("PUT", "/user/info", {
+			Diets: preferences.diets,
+			Allergies: preferences.allergens,
+			Categories: preferences.favoriteCategories,
+			Personalization: consents.personalization,
+			Analytics: consents.analytics
+		});
+		return villager;
 	}
 
 	recommend(_villagerId: string, query: RecoQuery, signal: AbortSignal) {
@@ -61,33 +227,58 @@ export class HttpStore implements StoreApi {
 		if (query.context) {
 			params.set("context", query.context);
 		}
-		return this.request<RecoResponse>("GET", `/api/recommendations/${query.endpoint}?${params}`, undefined, signal);
+		return this.request<RecoResponse>("GET", `/recommendations/${query.endpoint}?${params}`, undefined, signal);
 	}
 
 	rerank(_villagerId: string, productIds: string[], signal: AbortSignal) {
-		return this.request<RerankResponse>("POST", "/api/recommendations/rerank", { product_ids: productIds }, signal);
+		return this.request<RerankResponse>("POST", "/recommendations/rerank", { product_ids: productIds }, signal);
 	}
 
-	checkout(_villagerId: string, lines: CartLine[]) {
-		return this.request<Order>("POST", "/api/checkout", { lines });
+	async checkout(_villagerId: string, lines: CartLine[]): Promise<Order> {
+		const result = await this.request<string | UserOrder | null>("POST", "/checkout", {
+			Articles: lines.flatMap((line) => Array.from({ length: line.quantity }, () => line.productId))
+		});
+		if (typeof result === "string" && /^https?:\/\//.test(result)) {
+			this.redirect(result);
+			return new Promise<Order>(() => undefined);
+		}
+		if (result && typeof result === "object") {
+			return toOrder(result);
+		}
+		const orderLines = lines.map((line) => ({ productId: line.productId, quantity: line.quantity, unitPrice: this.prices.get(line.productId) ?? 0 }));
+		return {
+			id: typeof result === "string" ? result : `O-${Date.now().toString(36).toUpperCase()}`,
+			date: new Date().toISOString(),
+			lines: orderLines,
+			total: orderLines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+		};
 	}
 
-	getMyData(villagerId: string) {
-		return this.request<MyData>("GET", `/api/villagers/${encodeURIComponent(villagerId)}/data`);
+	async getMyData(): Promise<MyData> {
+		const [villager, data] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/user/data")]);
+		return {
+			villager,
+			orders: (data.Orders ?? []).map(toOrder),
+			pastOrders: data.Past_Orders ?? 0,
+			batches: (data.Events ?? []).map((log): SentBatch => ({ batch: log.Batch, result: log.Result, at: log.At }))
+		};
 	}
 
 	sendEvents(batch: EventBatch) {
-		return this.request<void>("POST", "/api/events", batch);
+		return this.request<void>("POST", "/events", batch);
 	}
 
 	sendOnExit(batch: EventBatch) {
-		if (typeof navigator === "undefined" || !navigator.sendBeacon) {
+		if (!this.token) {
 			return false;
 		}
-		return navigator.sendBeacon(`${this.base}/api/events`, new Blob([JSON.stringify(batch)], { type: "application/json" }));
+		this.fetcher(`${this.base}/events`, { method: "POST", keepalive: true, headers: this.headers(batch), body: JSON.stringify(batch) }).catch(() => undefined);
+		return true;
 	}
 
-	erase(villagerId: string) {
-		return this.request<void>("DELETE", `/api/villagers/${encodeURIComponent(villagerId)}`);
+	async erase(villagerId: string) {
+		await this.request<void>("DELETE", "/user/info");
+		removeKey(settingsKey(villagerId));
+		this.token = null;
 	}
 }
