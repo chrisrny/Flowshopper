@@ -1,12 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const dataDir = [process.env.MOCK_DATA_DIR, "../assets/flowshopper_resources", "../assets", "../flowshopper_resources"]
-	.filter(Boolean)
-	.map((dir) => resolve(root, dir))
-	.find((dir) => existsSync(join(dir, "flowshopper_catalog.csv"))) ?? resolve(root, process.env.MOCK_DATA_DIR ?? "../assets");
+const dataDir = resolve(root, process.env.MOCK_DATA_DIR ?? "../assets");
 const outDir = join(root, "public", "mock");
 const ifMissing = process.argv.includes("--if-missing");
 
@@ -55,10 +52,25 @@ function parseCsv(text) {
 	return body.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ""])));
 }
 
-function read(name) {
-	const path = join(dataDir, name);
-	if (!existsSync(path)) {
-		console.error(`Missing ${path}. Set MOCK_DATA_DIR to the folder holding the provided CSV files.`);
+function csvFiles(dir, depth = 2) {
+	if (!existsSync(dir)) {
+		return [];
+	}
+	return readdirSync(dir).flatMap((entry) => {
+		const path = join(dir, entry);
+		if (statSync(path).isDirectory()) {
+			return depth > 0 ? csvFiles(path, depth - 1) : [];
+		}
+		return entry.toLowerCase().endsWith(".csv") ? [path] : [];
+	});
+}
+
+const found = csvFiles(dataDir);
+
+function read(label, pattern) {
+	const path = found.find((file) => pattern.test(file.split(/[\\/]/).pop().toLowerCase()));
+	if (!path) {
+		console.error(`No ${label} CSV file in ${dataDir}. Set MOCK_DATA_DIR to the folder holding the provided CSV files.`);
 		process.exit(1);
 	}
 	return parseCsv(readFileSync(path, "utf8"));
@@ -68,9 +80,9 @@ const list = (value) => value.split("|").map((v) => v.trim()).filter(Boolean);
 const num = (value) => (value === "" ? null : Number(value));
 const dayMs = 86400000;
 
-const catalogRows = read("flowshopper_catalog.csv");
-const userRows = read("flowshopper_users.csv");
-const orderRows = read("flowshopper_orders.csv");
+const catalogRows = read("catalog", /catalog(ue)?\.csv$/);
+const userRows = read("users", /users?\.csv$/);
+const orderRows = read("orders", /orders?\.csv$/);
 
 const orders = new Map();
 for (const line of orderRows) {
