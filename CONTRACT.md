@@ -308,7 +308,7 @@ The JWT token contains a `uid` key which has a string containing the user's ID.
 - #### Article Fetching
 	Note, most results will be paginated, articles are fetched in pages of 50 articles.
 	- #### [GET] `/v1/articles?page=[X]&search=[y]`
-		Get a new JWT based off a currently still working JWT
+		Acquire 50 articles from [X] page, filtered by [Y], articles are ALWAYS sorted by most recommended first if a Token is provided.
 		##### HEADERS:
 			`Authorization`: `[JWT String]` // Optional, if provided, get by-account recommendations, might be required 
 		##### QUERY:
