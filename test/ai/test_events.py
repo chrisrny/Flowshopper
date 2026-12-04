@@ -73,3 +73,43 @@ def test_events_of_an_unknown_villager_are_rejected(service):
 def test_one_bad_event_does_not_reject_the_batch(service):
 	result = send(service, event("product_view", {"product_id": "FS-0001", "source": "none"}), event("search", {"query": 3, "result_product_ids": []}))
 	assert result["accepted"] == 1 and reasons(result) == ["invalid payload field query"]
+
+
+def new_villager(service, villager_id):
+	service.add_villager(villager_id)
+	return villager_id
+
+
+def test_preferences_updated_is_applied_like_put_preferences(service):
+	v = new_villager(service, "V-EV-PREF")
+	send(service, event("preferences_updated", {"diets": ["vegan"], "allergens": ["gluten"], "personalization_consent": False}, villager_id=v))
+	assert service.diets[v] == {"vegan"}
+	assert service.allergens.villager_allergens[v] == {"gluten"}
+	assert service.for_you(v)["status"] == "fallback_popular"
+
+
+def test_dismissed_product_is_never_recommended_again(service):
+	first = service.usual("V-0002")["items"][0]["product_id"]
+	send(service, event("reco_dismissed", {"feature": "usual", "request_id": "r-2", "product_id": first}, villager_id="V-0002"))
+	assert first not in [item["product_id"] for item in service.usual("V-0002", limit=10)["items"]]
+	assert first not in [item["product_id"] for item in service.popular("V-0002", limit=10)["items"]]
+	assert first not in service.dismissed.get("V-0003", set())
+
+
+def test_paid_order_is_kept_once_for_retraining(service):
+	v = new_villager(service, "V-EV-ORDER")
+	payload = {"order_id": "O-EV-1", "items": [{"product_id": "FS-0001", "quantity": 1, "unit_price": 173}]}
+	send(service, event("order_paid", payload, villager_id=v), event("order_paid", payload, villager_id=v))
+	assert service.paid_orders["O-EV-1"]["items"] == payload["items"]
+	assert sum(order["villager_id"] == v for order in service.paid_orders.values()) == 1
+
+
+def test_erasure_removes_dismissed_products_and_paid_orders(service):
+	v = new_villager(service, "V-EV-ERASE")
+	send(
+		service,
+		event("reco_dismissed", {"feature": "popular", "request_id": "r-3", "product_id": "FS-0001"}, villager_id=v),
+		event("order_paid", {"order_id": "O-EV-2", "items": [{"product_id": "FS-0001", "quantity": 1, "unit_price": 173}]}, villager_id=v),
+	)
+	service.delete_villager(v)
+	assert v not in service.dismissed and "O-EV-2" not in service.paid_orders

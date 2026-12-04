@@ -80,6 +80,10 @@ class RecoService:
 		self.max_suggestions = {}
 		self.history = set(self.orders["user_id"])
 		self.erased, self.seen_events = set(), set()
+		self.dismissed = {}
+		"""villager_id -> products dismissed with "Not for me", never recommended again."""
+		self.paid_orders = {}
+		"""order_id -> villager, time and items of the orders paid since start-up, for the next retraining."""
 
 		# Models, trained on the whole purchase history.
 		args = (self.orders, catalog, users)
@@ -120,6 +124,8 @@ class RecoService:
 			return False
 		if villager_id is None:
 			return True
+		if product_id in self.dismissed.get(villager_id, ()):
+			return False
 		if not self.allergens.is_safe(villager_id, product_id):
 			return False
 		return not diet_filter or self.diets.get(villager_id, set()) <= self.labels[product_id]
@@ -261,8 +267,9 @@ class RecoService:
 		villager_id = self._villager(villager_id)
 		self.villagers.discard(villager_id)
 		self.erased.add(villager_id)
-		for state in (self.diets, self.consent, self.max_suggestions, self.allergens.villager_allergens, self.cold_start.user_categories):
+		for state in (self.diets, self.consent, self.max_suggestions, self.allergens.villager_allergens, self.cold_start.user_categories, self.dismissed):
 			state.pop(villager_id, None)
+		self.paid_orders = {o: order for o, order in self.paid_orders.items() if order["villager_id"] != villager_id}
 
 	def events(self, batch):
 		if not isinstance(batch.get("events"), list):
@@ -276,9 +283,21 @@ class RecoService:
 			accepted += 1
 			if event["event_id"] not in self.seen_events:  # an event sent twice is applied once
 				self.seen_events.add(event["event_id"])
-				if event["type"] == "stock_changed":
-					self.in_stock[event["payload"]["product_id"]] = event["payload"]["in_stock"]
+				self._apply(event)
 		return {"accepted": accepted, "rejected": rejected}
+
+	def _apply(self, event):
+		payload, villager_id = event["payload"], event.get("villager_id")
+		match event["type"]:
+			case "stock_changed":
+				self.in_stock[payload["product_id"]] = payload["in_stock"]
+			case "preferences_updated":
+				self.set_preferences(villager_id, payload)
+			case "reco_dismissed":
+				self.dismissed.setdefault(villager_id, set()).add(payload["product_id"])
+			case "order_paid":
+				# The same order sent again under another event_id is kept once.
+				self.paid_orders.setdefault(payload["order_id"], {"villager_id": villager_id, "timestamp": event["timestamp"], "items": payload["items"]})
 
 	def _event_error(self, event):
 		if not isinstance(event, dict):
