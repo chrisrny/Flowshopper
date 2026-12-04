@@ -118,7 +118,9 @@ export function MyDataPage() {
 				<h2 id={`${id}-orders`}>Your orders</h2>
 				{!data ? <p className="muted">Loading…</p> : (
 					<>
-						<p>Orders from before the online store: <strong>{data.pastOrders}</strong>. Orders placed online: <strong>{data.orders.length}</strong>.</p>
+						{data.pastOrders === undefined
+							? <p>Orders: <strong>{data.orderCount ?? data.orders.length}</strong>.{data.orders.length > 0 && ` The ${data.orders.length} most recent:`}</p>
+							: <p>Orders from before the online store: <strong>{data.pastOrders}</strong>. Orders placed online: <strong>{data.orders.length}</strong>.</p>}
 						{data.orders.length > 0 && (
 							<ul>
 								{data.orders.map((order) => (

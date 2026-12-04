@@ -77,7 +77,7 @@ describe("mock store", () => {
 describe("http store", () => {
 	const reply = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 	const article = (id: string) => ({ ID: id, Name: `Product ${id}`, Brand: "Nook", Category: "Food", Subcategory: "Bakery", Description: "", Size: 500, Unit: "g", Price: 100, Price_Unit: 200, Labels: "vegan|gluten_free", Allergens: [], Stock: 4, Energy: 250, Fat: 1, Saturated: 0.5, Sugars: 2, Salt: 1, Protein: 8, Fiber: null, Nutriscore: "B" });
-	const user = { ID: "V-0001", Diets: ["vegan"], Allergies: ["milk"], Categories: ["Bakery"], Orders: ["O-000001"] };
+	const user = { ID: "V-0001", Diets: ["vegan"], Allergies: ["milk"], Categories: ["Bakery"], Orders: ["O-000001", "O-000007"] };
 
 	const backend = () => vi.fn(async (url: string, init?: RequestInit) => {
 		const path = url.replace("http://api/api/v1", "");
@@ -92,7 +92,11 @@ describe("http store", () => {
 			return reply(200, { data: user });
 		}
 		if (path === "/user/data") {
-			return reply(200, { data: { User: user, Orders: [{ ID: "O-1", UID: "V-0001", Date: "2026-12-01", Articles: { "FS-0001": 2, "FS-0003": 1 } }], Past_Orders: 12, Events: [{ Batch: { batch_id: "b-1", sent_at: "", simulated: false, channel: "reco", events: [] }, Result: "accepted", At: "2026-12-01" }] } });
+			return reply(200, { data: { User: user, Sent_To_Recommendation: { Events: [{ Batch: { batch_id: "b-1", sent_at: "", simulated: false, channel: "reco", events: [] }, Result: "accepted", At: "2026-12-01" }] } } });
+		}
+		if (path.startsWith("/order/")) {
+			const id = path.slice("/order/".length);
+			return reply(200, { data: { ID: id, UID: "V-0001", Date: id === "O-000007" ? "2026-12-01" : "2025-11-02", Articles: { "FS-0001": 2, "FS-0003": 1 } } });
 		}
 		if (path === "/checkout") {
 			return reply(200, { data: null });
@@ -126,7 +130,7 @@ describe("http store", () => {
 		expect(created.isNew).toBe(true);
 		const saved = await store.saveProfile({ ...created, onboarded: true, consents: { personalization: true, analytics: false }, display: { textSize: "large", fewerSuggestions: true } });
 		const put = fetcher.mock.calls.find(([url, init]) => url.endsWith("/user/info") && init?.method === "PUT")!;
-		expect(JSON.parse(put[1]!.body as string)).toEqual({ Diets: ["vegan"], Allergies: ["milk"], Categories: ["Bakery"], Personalization: true, Analytics: false });
+		expect(JSON.parse(put[1]!.body as string)).toEqual({ Diets: ["vegan"], Allergies: ["milk"], Categories: ["Bakery"], Consent_Personalization: true, Consent_Analytics: false });
 		expect(saved.onboarded).toBe(true);
 		const again = await store.signIn("V-0001");
 		expect(again).toMatchObject({ onboarded: true, consents: { personalization: true }, display: { textSize: "large" } });
@@ -139,12 +143,13 @@ describe("http store", () => {
 		await store.signIn("V-0001");
 		const order = await store.checkout("V-0001", [{ productId: "FS-0001", quantity: 2, source: "none" }, { productId: "FS-0003", quantity: 1, source: "usual" }]);
 		const post = fetcher.mock.calls.find(([url]) => url.endsWith("/checkout"))!;
-		expect(JSON.parse(post[1]!.body as string)).toEqual({ Articles: ["FS-0001", "FS-0001", "FS-0003"] });
+		expect(JSON.parse(post[1]!.body as string)).toEqual({ Articles: { "FS-0001": 2, "FS-0003": 1 } });
 		expect(order.total).toBe(300);
 		const data = await store.getMyData();
-		expect(data).toMatchObject({ pastOrders: 12, orders: [{ id: "O-1", total: 300, lines: [{ productId: "FS-0001", quantity: 2, unitPrice: 100 }, { productId: "FS-0003", quantity: 1, unitPrice: 100 }] }], batches: [{ batch: { batch_id: "b-1" }, result: "accepted" }] });
+		expect(data.pastOrders).toBeUndefined();
+		expect(data).toMatchObject({ orderCount: 2, orders: [{ id: "O-000007", total: 300, lines: [{ productId: "FS-0001", quantity: 2, unitPrice: 100 }, { productId: "FS-0003", quantity: 1, unitPrice: 100 }] }, { id: "O-000001" }], batches: [{ batch: { batch_id: "b-1" }, result: "accepted" }] });
 		await store.erase("V-0001");
-		expect(fetcher.mock.calls.at(-1)).toEqual(["http://api/api/v1/user/info", expect.objectContaining({ method: "DELETE" })]);
+		expect(fetcher.mock.calls.at(-1)).toEqual(["http://api/api/v1/user", expect.objectContaining({ method: "DELETE" })]);
 	});
 
 	it("goes to the payment page when checkout returns a link", async () => {

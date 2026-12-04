@@ -4,7 +4,8 @@ import type { CartLine, EventBatch, Order, Product, RecoQuery, RecoResponse, Rer
 export type MyData = {
 	villager: Villager;
 	orders: Order[];
-	pastOrders: number;
+	pastOrders?: number;
+	orderCount?: number;
 	batches: SentBatch[];
 };
 

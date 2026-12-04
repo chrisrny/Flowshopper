@@ -39,8 +39,8 @@ export type User = {
 	Allergies: Allergen[];
 	Categories: Category[];
 	Orders: string[];
-	Personalization?: boolean;
-	Analytics?: boolean;
+	Consent_Personalization?: boolean;
+	Consent_Analytics?: boolean;
 };
 
 export type UserOrder = { ID: string; UID?: string; Date: string; Articles: Record<string, number> };
@@ -49,10 +49,10 @@ export type EventLog = { Batch: EventBatch; Result: "accepted" | "failed"; At: s
 
 export type UserData = {
 	User: User;
-	Orders: UserOrder[];
-	Past_Orders: number;
-	Events: EventLog[];
+	Sent_To_Recommendation?: { Events?: EventLog[] } & Record<string, unknown>;
 };
+
+export const RECENT_ORDERS = 10;
 
 type LocalSettings = {
 	isNew: boolean;
@@ -173,8 +173,8 @@ export class HttpStore implements StoreApi {
 		const user = await this.request<User>("GET", "/user/info");
 		const settings = this.settings(user.ID, isNew);
 		const consents: Consents = {
-			personalization: user.Personalization ?? settings.consents.personalization,
-			analytics: user.Analytics ?? settings.consents.analytics
+			personalization: user.Consent_Personalization ?? settings.consents.personalization,
+			analytics: user.Consent_Analytics ?? settings.consents.analytics
 		};
 		return {
 			id: user.ID,
@@ -212,8 +212,8 @@ export class HttpStore implements StoreApi {
 			Diets: preferences.diets,
 			Allergies: preferences.allergens,
 			Categories: preferences.favoriteCategories,
-			Personalization: consents.personalization,
-			Analytics: consents.analytics
+			Consent_Personalization: consents.personalization,
+			Consent_Analytics: consents.analytics
 		});
 		return villager;
 	}
@@ -242,9 +242,11 @@ export class HttpStore implements StoreApi {
 
 	async checkout(_villagerId: string, lines: CartLine[]): Promise<Order> {
 		const prices = await this.knownPrices();
-		const result = await this.request<string | UserOrder | null>("POST", "/checkout", {
-			Articles: lines.flatMap((line) => Array.from({ length: line.quantity }, () => line.productId))
-		});
+		const articles: Record<string, number> = {};
+		for (const line of lines) {
+			articles[line.productId] = (articles[line.productId] ?? 0) + line.quantity;
+		}
+		const result = await this.request<string | UserOrder | null>("POST", "/checkout", { Articles: articles });
 		if (typeof result === "string" && /^https?:\/\//.test(result)) {
 			this.redirect(result);
 			return new Promise<Order>(() => undefined);
@@ -263,11 +265,14 @@ export class HttpStore implements StoreApi {
 
 	async getMyData(): Promise<MyData> {
 		const [villager, data, prices] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/user/data"), this.knownPrices()]);
+		const ids = [...(data.User?.Orders ?? [])].sort().reverse().slice(0, RECENT_ORDERS);
+		const orders = await Promise.all(ids.map((id) => this.request<UserOrder>("GET", `/order/${encodeURIComponent(id)}`)));
+		const sent = data.Sent_To_Recommendation?.Events;
 		return {
 			villager,
-			orders: (data.Orders ?? []).map((order) => toOrder(order, prices)),
-			pastOrders: data.Past_Orders ?? 0,
-			batches: (data.Events ?? []).map((log): SentBatch => ({ batch: log.Batch, result: log.Result, at: log.At }))
+			orders: orders.map((order) => toOrder(order, prices)).sort((a, b) => b.date.localeCompare(a.date)),
+			orderCount: data.User?.Orders?.length ?? orders.length,
+			batches: Array.isArray(sent) ? sent.map((log): SentBatch => ({ batch: log.Batch, result: log.Result, at: log.At })) : []
 		};
 	}
 
@@ -284,7 +289,7 @@ export class HttpStore implements StoreApi {
 	}
 
 	async erase(villagerId: string) {
-		await this.request<void>("DELETE", "/user/info");
+		await this.request<void>("DELETE", "/user");
 		removeKey(settingsKey(villagerId));
 		this.token = null;
 	}
