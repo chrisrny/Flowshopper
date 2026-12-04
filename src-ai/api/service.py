@@ -9,7 +9,7 @@ import uuid
 from buy_again import BuyAgainClassifier
 from discovery.cold_start import ProfileNeighborsRecommender
 from discovery.hybrid import HybridForYouRecommender
-from discovery.similar import TfidfSimilarProducts
+from discovery.similar import FeatureSimilarProducts
 from evaluation import load_catalog, load_orders, load_users
 from safety import AllergenFilter, parse_allergens
 from usual import FrequencyRecommender, TrendingRecommender
@@ -93,7 +93,7 @@ class RecoService:
 		self.buy_again = BuyAgainClassifier("boosting").fit(*args)
 		self.cold_start = ProfileNeighborsRecommender().fit(*args)
 		self.for_you_model = HybridForYouRecommender(FOR_YOU_WEIGHT).fit(*args)
-		self.similar = TfidfSimilarProducts().fit(catalog)
+		self.similar = FeatureSimilarProducts().fit(catalog)
 		self.load_seconds = time.perf_counter() - start
 
 	def _limit(self, limit, villager_id=None):
