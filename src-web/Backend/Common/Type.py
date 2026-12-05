@@ -184,16 +184,22 @@ class Request:
 
 class Telemetry(TypedDict):
 	# Intermediate TypedDict
-	CART_ADD: list[str]; 
-	CART_REMOVE: list[str];
-	SEARCH: list[str];
-	CLICK_RECOMMEND: list[str];
-	CLICK_ARTICLE: list[str];
-	DISMISS: list[str];
+	CART_ADD: list[TeleEvent]; 
+	CART_REMOVE: list[TeleEvent];
+	SEARCH: list[TeleEvent];
+	CLICK_RECOMMEND: list[TeleEvent];
+	CLICK_ARTICLE: list[TeleEvent];
+	DISMISS: list[TeleEvent];
 
 
 
 class RecoEvent(TypedDict):
 	Data: str; # Either article id, or search query depending on value of Event.
 	Reason: str | None;
+	Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
+
+
+
+class TeleEvent(TypedDict):
+	Data: str; # Either article id, or search query depending on value of Event.
 	Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
