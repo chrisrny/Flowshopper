@@ -84,6 +84,7 @@ def restArticles(
 ) -> Type.Response.Articles:
 	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
 
+
 	# This is OUTRAGEOUSLY SLOW! o7 for my AMD 3015e
 	Articles: list[Type.Data.Article] = [];
 	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
@@ -98,8 +99,10 @@ def restArticles(
 
 			Articles.append(article);
 
+
 	# TODO: Reco System implementation: use `sorted` to get recommended items first
 	...;
+
 
 	return {
 		"page": PAGE,
