@@ -39,6 +39,49 @@ def restTelemetry(EVENT: Type.Request.Telemetry, TOKEN: str = fastapi.Header(ali
 			"payload": {} # To be set after
 		};
 
+		match(EVENT["Event"]):
+			case "CART_ADD":
+				Reco_Body["type"] = "add_to_cart";
+				Reco_Body["payload"] = {
+					"product_id": EVENT["Data"],
+					"quantity": 1, # TODO: `Type.Request.Telemetry` does not support adding more than 1 information, too bad!
+					"source": EVENT["Feature"]
+				};
+			case "CART_REMOVE":
+				Reco_Body["type"] = "remove_from_cart";
+				Reco_Body["payload"] = {
+					"product_id": EVENT["Data"],
+					"quantity": 1, # TODO: `Type.Request.Telemetry` does not support adding more than 1 information, too bad!
+					"source": EVENT["Feature"]
+				};
+			case "SEARCH":
+				Reco_Body["type"] = "search";
+				Reco_Body["payload"] = {
+					"query": EVENT["Data"],
+					"result_product_ids": [] # TODO: We also do NOT have these handled, too bad!
+				};
+			case "CLICK_RECOMMEND":
+				Reco_Body["type"] = "reco_clicked";
+				Reco_Body["payload"] = {
+					"product_id": EVENT["Data"],
+					"feature": EVENT["Feature"],
+					"rank": 1, # TODO: Unhandled by `Type.Request.Telemetry`, too bad!
+					"request_id": uuid.uuid4().hex # TODO: Unhandled by `Type.Request.Telemetry` and I don't think we EVER save this data anywhere, too bad!
+				};
+			case "CLICK_ARTICLE":
+				Reco_Body["type"] = "product_view";
+				Reco_Body["payload"] = {
+					"product_id": EVENT["Data"],
+					"source": EVENT["Feature"]
+				};
+			case "DISMISS":
+				Reco_Body["type"] = "reco_dismissed";
+				Reco_Body["payload"] = {
+					"product_id": EVENT["Data"],
+					"feature": EVENT["Feature"],
+					"request_id": uuid.uuid4().hex # TODO: Unhandled by `Type.Request.Telemetry` and I don't think we EVER save this data anywhere, too bad!
+				};
+
 		RECO: httpx.Response = httpx.post(f"http://{ENV.RECO_DOCKER}/event", json=Reco_Body);
 		if (RECO.status_code != 202):
 			Error: str = "[Internal Server Error]";
