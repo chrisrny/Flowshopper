@@ -18,7 +18,7 @@ In the integrated product, the browser only talks to the web backend (under `/ap
 | Git | any recent | cloning the repository |
 | Node.js | 20.11 or later (the CI uses 22) | the store, the back-office and the tests |
 | npm | comes with Node.js | installing the store's dependencies |
-| Python | 3.14 | the web backend (it relies on Python 3.14's lazily evaluated annotations) |
+| Python | 3.14 for the web backend (it relies on Python 3.14's lazily evaluated annotations); 3.12 or later for the recommendation service | the web backend and the recommendation service |
 | Chromium | installed by Playwright | end-to-end tests only |
 
 Minimum machine: any computer that runs a recent browser, 2 CPU cores and 4 GB of RAM. The store builds and runs in mock mode with about 200 MB of disk for `node_modules`.
@@ -46,7 +46,16 @@ python3.14 -m venv .venv
 pip install -r requirements.txt
 ```
 
-The backend reads one JSON file per villager in `src-web/Backend/Data/Users/` and one per order in `src-web/Backend/Data/Orders/`. They are generated from the CSV files by `test/web/utils/ConvertUsers.py` and `test/web/utils/ConvertOrders.py`, run from the repository root.
+The backend reads one JSON file per villager in `src-web/Backend/Data/Users/` and one per order in `src-web/Backend/Data/Orders/`. They are generated from the CSV files by `test/web/utils/ConvertUsers.py` and `test/web/utils/ConvertOrders.py`, run from the repository root. It reads the catalog from `src-web/Backend/Data/Catalog.csv`, a copy of the provided catalog file.
+
+For the recommendation service (AI team, details in `src-ai/README.md`):
+
+```bash
+cd src-ai
+pip install -r requirements.txt
+```
+
+It reads the provided CSV files from `flowshopper_resources/` at the repository root (`flowshopper_catalog.csv`, `flowshopper_orders.csv`, `flowshopper_users.csv`) and trains its models when it starts.
 
 ## 4. Configuration
 
@@ -68,6 +77,12 @@ The store reads `src-web/.env` (copied from [`.env.example`](.env.example)). The
 | `MOCK_DATA_DIR` | store | Folder holding the provided CSV files (searched two folders deep) | `../assets` |
 | `PW_CHROMIUM_PATH` | tests | Chromium to use instead of the one installed by Playwright | `/usr/bin/chromium` |
 | `ROOT_PATH` | backend | Path prefix the backend is served under | `/api` |
+| `RECO_DOCKER` | backend | Address of the recommendation service | `localhost:8001` |
+| `RECO_TIMEOUT` | backend | Time limit of each call to the recommendation service, in seconds | `0.5` |
+| `RECO_LIMIT` | backend | Number of products asked for each suggestion list | `10` |
+| `STRIPE_KEY` | backend | Stripe test secret key (`sk_test_...`), never committed | `sk_test_...` |
+| `STRIPE_WEBHOOK` | backend | Stripe webhook signing secret (`whsec_...`), never committed | `whsec_...` |
+| `RECO_API_PORT` | recommendation service | Port of the recommendation service | `8001` |
 | `JWT_SECRET` | backend | Key that signs the sign-in tokens. **Must be set**: without it the backend uses a default key | `change-me-locally` |
 | `JWT_EXPIRE` | backend | Token lifetime, in minutes | `60` |
 
@@ -77,15 +92,16 @@ The store reads `src-web/.env` (copied from [`.env.example`](.env.example)). The
 |---|---|---|
 | Store, mock mode | `cd src-web && npm run dev` | http://localhost:5173 |
 | Back-office, mock mode | same server as the store | http://localhost:5173/staff |
-| Web backend | `cd src-web/Backend && ROOT_PATH=/api JWT_SECRET=change-me-locally python -m uvicorn Common:API --port 8000` | http://localhost:8000/api |
-| Store with the web backend | `cd src-web && VITE_API_MODE=http npm run dev` (with the backend running) | http://localhost:5173 |
+| Recommendation service (AI team) | `cd src-ai && pip install -r requirements.txt && RECO_API_PORT=8001 python3 serve.py` (ready after about 20 s: `GET /health`) | http://localhost:8001 |
+| Web backend | `cd src-web/Backend && ROOT_PATH=/api JWT_SECRET=change-me-locally RECO_DOCKER=localhost:8001 python -m uvicorn Common:API --port 8000` | http://localhost:8000/api |
+| Store with the web backend | `cd src-web && VITE_API_MODE=http npm run dev` (with the backend and the recommendation service running) | http://localhost:5173 |
 | Mock of the AI team | `RECO_MOCK_PORT=8001 python3 reco-service/mock/mock_server.py` | http://localhost:8001 |
 | Traffic simulator | not built yet | — |
 | Webhook forwarding (payment) | not set up yet: online payment is not built | — |
 
 In mock mode, test villagers are `V-0042` (42 orders), `V-0026` (avoids gluten and nuts), `V-0014` (vegan) and `V-0035` (1 order); "Create a new account" makes a villager with no history. Test staff accounts are `nook` (manager), `timmy` (stock), `isabelle` (support) and `blathers` (analyst). To see the store without the recommendation service, run `localStorage.setItem("fs.mock.recoDown", "true")` in the browser console and reload.
 
-In `http` mode, the dev server forwards every `/api/...` request to `API_PROXY`, so the browser only talks to one origin, as with NGINX. Until the backend serves `/v1/articles`, the catalog comes from `public/mock/catalog.json`; suggestion rows whose route does not exist yet stay hidden, and checkout says ordering is not open yet.
+In `http` mode, the dev server forwards every `/api/...` request to `API_PROXY`, so the browser only talks to one origin, as with NGINX. The web backend calls the recommendation service at `RECO_DOCKER`. If the recommendation service is down, the store keeps working without suggestions.
 
 ## 6. Tests
 

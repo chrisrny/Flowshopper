@@ -42,7 +42,7 @@ In mock mode, every event is kept in the browser with its batch, so the back-off
 
 | What is down | What the villager sees | What happens to the events |
 |---|---|---|
-| Recommendation service | The suggestion rows are not shown (each row gives up after 500 ms); search, cart and every other page keep working | They are still recorded by the backend, which keeps them in the villager's file (forwarding them to the service is not built yet) |
+| Recommendation service | The suggestion rows are not shown (each row gives up after 500 ms); search, cart and every other page keep working | They are still kept by the backend in the villager's file; the events that could not be forwarded while the service was down are not sent again |
 | Web backend, while browsing | Pages that need it say so in plain words; the cart stays on the device | Batches are tried 3 times, then kept on the device as failed batches |
 | Web backend, when the page closes | Nothing | Events stay in the device's outbox and are sent at the next sign-in |
 | Analytics consent refused or withdrawn | Nothing changes | `feature_used` events are not created; waiting ones are dropped |

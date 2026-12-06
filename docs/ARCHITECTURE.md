@@ -34,9 +34,9 @@ Villagers and staff use the same web application, served as static files: villag
 
 ## 3. Data flows
 
-**Browsing and recommendations.** At start-up the store loads the whole catalog once (`GET /api/v1/articles`, page by page) and searches it in the browser, so a search answers at once, without another request. The home page asks `GET /api/v1/recommendations` once and fills its four rows from the answer ("Your usual products", "Don't forget…", "Popular on the island", "Picked for you"); a product page reads the `Similar` list of `GET /api/v1/article/{id}` for "You might also like" and "Replace with…". Every suggestion is shown with its reason. Each row has its own time limit (500 ms): a row that does not answer in time, answers with an error or comes back empty is simply not shown, and the rest of the page keeps working. A villager who refused personalization gets non-personalized suggestions (popular products, still filtered by their declared allergens). While the backend has no `/v1/articles` route, the catalog comes from the file built from the CSV files.
+**Browsing and recommendations.** At start-up the store loads the whole catalog once (`GET /api/v1/articles`, page by page) and searches it in the browser, so a search answers at once, without another request. The home page asks `GET /api/v1/recommendations` once and fills its four rows from the answer ("Your usual products", "Don't forget…", "Popular on the island", "Picked for you"); a product page reads the `Similar` list of `GET /api/v1/article/{id}` for "You might also like" and "Replace with…". Every suggestion is shown with its reason. Each row has its own time limit (500 ms): a row that does not answer in time, answers with an error or comes back empty is simply not shown, and the rest of the page keeps working. A villager who refused personalization gets non-personalized suggestions (popular products, still filtered by their declared allergens). Behind these routes, the web backend asks the recommendation service (CONTRACT.md section 5): `/v1/articles` is reordered with the service's search reordering, `/v1/recommendations` gathers its popular, usual, buy-it-again and for-you lists, and `Similar` comes from its similar products. When the service does not answer, the backend returns the lists empty and the store shows nothing for them.
 
-**Events.** The store records what the villager does (cart, search, product views, clicks and dismissals on suggestions) only once the matching consent is given (INSTRUMENTATION.md). Events wait in memory and leave in batches of 20 or every 10 seconds, never blocking browsing. In `http` mode each event is sent to `POST /api/v1/telemetry`, one at a time; events of a page being closed are kept in the browser and sent at the next sign-in. A batch that fails three times is kept on the device (at most 50 per villager) and listed in the back-office data flow; it is deleted when the villager erases their data.
+**Events.** The store records what the villager does (cart, search, product views, clicks and dismissals on suggestions) only once the matching consent is given (INSTRUMENTATION.md). Events wait in memory and leave in batches of 20 or every 10 seconds, never blocking browsing. In `http` mode each event is sent to `POST /api/v1/telemetry`, one at a time; events of a page being closed are kept in the browser and sent at the next sign-in. The backend keeps each event in the villager's file and forwards it to the recommendation service's `POST /events` when the villager agreed to personalized suggestions. It also declares each villager to the service at sign-up and sign-in, sends their preferences and consent when they change, and asks the service to erase them when they erase their account. A batch that fails three times is kept on the device (at most 50 per villager) and listed in the back-office data flow; it is deleted when the villager erases their data.
 
 **Payment.** Not built yet. The store sends the cart to `POST /api/v1/checkout` as `{ "Articles": { "<article id>": <quantity> } }`; the contract still has to define the answer (a Stripe test-mode payment page, then a webhook that confirms the order). Until then the store tells the villager that ordering online is not open yet, and keeps the cart.
 
@@ -117,28 +117,37 @@ On the device only: the cart, the comparison list, the display settings (text si
 
 ## 6. Performance
 
-Measured on 2026-12-06 on a development container (2 cores of an Intel Xeon at 2.3 GHz, 8 GB of RAM).
+**Download size** (the same on every machine, from `npm run build`):
 
-| What | Measure | Value |
-|---|---|---|
-| Store, first download | Built JavaScript (`npm run build`), compressed | 104 kB, plus 7 kB of CSS |
-| Store, code for one mode | Mock or HTTP client, loaded on demand, compressed | 4 kB each |
-| Web backend, `POST /v1/user/login` | Median / 95th percentile over 200 calls, local | 2.1 / 3.3 ms |
-| Web backend, `GET /v1/user/info` | Same | 2.3 / 2.8 ms |
-| Web backend, `GET /v1/user/data` | Same | 2.2 / 2.8 ms |
-| Web backend, `POST /v1/telemetry` | Same | 3.0 / 5.7 ms |
-| Recommendation service, every route | Measured by the AI team on 2026-12-03 (CONTRACT.md section 5) | 2.1 to 6.3 ms median, 12.8 ms at most at the 95th percentile |
+| What | Compressed size |
+|---|---|
+| Store, first download | 104 kB of JavaScript, plus 7 kB of CSS |
+| Store, code for one mode | 4 kB (mock or HTTP client, loaded on demand) |
+
+**Response times.** The web backend's routes are measured with `node src-web/scripts/measure-api.mjs http://localhost:8000 V-0042 200`, with the backend and the recommendation service running on the same machine: it signs in as `V-0042`, calls each route 200 times and prints the median and the 95th percentile. The recommendation service's own times are measured by the AI team (CONTRACT.md section 5: 2.1 to 6.3 ms median, 12.8 ms at most at the 95th percentile, on 2026-12-03).
+
+| Route | André's machine (median / p95) | Ascellayn's machine (median / p95) | AI team machine (median / p95) |
+|---|---|---|---|
+| `POST /api/v1/user/login` | To fill in | To fill in | To fill in |
+| `GET /api/v1/user/info` | To fill in | To fill in | To fill in |
+| `GET /api/v1/user/data` | To fill in | To fill in | To fill in |
+| `GET /api/v1/articles?page=0`, signed in | To fill in | To fill in | To fill in |
+| `GET /api/v1/article/FS-0001`, signed in | To fill in | To fill in | To fill in |
+| `GET /api/v1/recommendations` | To fill in | To fill in | To fill in |
+| `POST /api/v1/telemetry` | To fill in | To fill in | To fill in |
+
+Each machine is described by its processor and memory next to its figures.
 
 Optimizations made: the home page asks for its four suggestion rows in one request instead of four, and search no longer waits for a reordering request (the articles route returns them already ordered for the villager). The mock and HTTP clients are only downloaded in the mode that uses them.
 
-**To fill in:** the same measures on André's machine and on an AI team machine, and the home page load time before and after the single recommendations request, once `/v1/recommendations` is served by the backend.
+**To fill in:** the home page load time before and after the single recommendations request.
 
 ## 7. Known limits
 
 - Anyone who knows a villager identifier can sign in as that villager (section 5).
 - The backend uses a default signing key when `JWT_SECRET` is not set: it must always be set outside a developer's machine.
 - The backend has no locking on its JSON files: two requests on the same villager at the same time can lose an update. The store sends its own events one at a time, which does not protect against two tabs or two devices.
-- The backend does not yet serve `/v1/articles`, `/v1/article/{id}`, `/v1/recommendations`, `/v1/order/{id}` and the back-office routes, and does not yet call the recommendation service; the store falls back as described in section 3.
+- The backend reads the catalog CSV file on every `/v1/articles` and `/v1/article/{id}` request; a larger catalog would need it kept in memory.
 - Online payment and real-time updates (WebSockets) are not built.
 - The traffic simulator is not built; the mock back-office generates its own simulated sessions in the meantime.
 - Recorded actions have no time on the backend.
