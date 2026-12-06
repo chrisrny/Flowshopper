@@ -1,4 +1,6 @@
 from .Root import *;
-from .User import *;
+
 from .Article import *;
+from .Checkout import *;
 from .Telemetry import *;
+from .User import *;
