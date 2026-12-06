@@ -122,7 +122,7 @@ class Data:
 
 
 
-	class Catalogue_Row(TypedDict):
+	class CatalogRow(TypedDict):
 		"""
 		Data from the CSV File itself.  
 		ARRAYS ARE STRINGS BY DEFAULT, THEY NEED TO BE SPLIT WITH "|" !  
@@ -211,7 +211,7 @@ class Request:
 
 
 
-	class User_Login(TypedDict):
+	class UserLogin(TypedDict):
 		ID: str;
 
 
