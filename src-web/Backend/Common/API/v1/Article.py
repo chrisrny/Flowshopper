@@ -56,7 +56,7 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 	if (TOKEN): uJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
 
 	row: Type.Data.Catalogue_Row | None = None;
-	with open("Data/Catalogue.csv", newline="", encoding="UTF-8") as CSV:
+	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
 		for R in csv.DictReader(CSV):
 			R = cast(Type.Data.Catalogue_Row, R);
 			if (R["id"] != ID): continue;
@@ -81,4 +81,4 @@ def restArticles(
 	SEARCH: Annotated[str | None, fastapi.Query(alias="search")],
 	TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")
 ) -> Type.Response.Articles:
-	...;
+	
