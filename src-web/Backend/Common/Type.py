@@ -91,6 +91,7 @@ class Response:
 		MOST_BOUGHT_VILLAGER: list[RecoEvent];
 		BUY_IT_AGAIN: list[RecoEvent];
 		FOR_YOU: list[RecoEvent];
+		USUAL: list[RecoEvent];
 
 
 

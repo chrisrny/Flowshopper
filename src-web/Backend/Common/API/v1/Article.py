@@ -78,7 +78,7 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 			except: pass;
 			raise Exception(f"RECO returned {RECO.status_code}: {Error}");
 		else:
-			for ARTICLE in RECO.json()["items"]: # The entire Reco system is built on Python yet has NO TYPINGS, g r e a t. I ain't gonna bother writing my own documentation for it there's no time...
+			for ARTICLE in RECO.json()["items"]:
 				Article["Similar"].append({
 					"Data": ARTICLE["product_id"],
 					"Reason": ARTICLE["reason"] + f" | Score {ARTICLE['score']}",
