@@ -31,8 +31,8 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 		"Unit": R["unit"],
 		"Price": float(R["price_bells"]),
 		"Price_Unit": float(R["unit_price_bells"]),
-		"Labels": R["labels"].split("|"),
-		"Allergens": cast(list[Type.ALLERGEN], R["allergens"].split("|")),
+		"Labels": [X for X in R["labels"].split("|") if X],
+		"Allergens": cast(list[Type.ALLERGEN], [X for X in R["allergens"].split("|") if X]),
 		"Stock": int(R["stock"]),
 		"Energy": float(R["energy_kcal"]) if (R["energy_kcal"]) else None,
 		"Fat": float(R["fat_g"]) if (R["fat_g"]) else None,
@@ -41,7 +41,7 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 		"Salt": float(R["salt_g"]) if (R["salt_g"]) else None,
 		"Protein": float(R["protein_g"]) if (R["protein_g"]) else None,
 		"Fiber": float(R["fiber_g"]) if (R["fiber_g"]) else None,
-		"Nutriscore": cast(Type.NUTRISCORE, R["nutriscore"]),
+		"Nutriscore": cast(Type.NUTRISCORE, R["nutriscore"] or None),
 		"Similar": [] # This needs to be added in another way later.
 	};
 
@@ -53,7 +53,7 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 
 
 @API.get("/v1/article/{ID}")
-def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")) -> Type.Data.Article:
+def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization", default=None)) -> Type.Data.Article:
 	""" Get a singular article's information and other similar articles. """
 	if (TOKEN): UJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
 
@@ -98,7 +98,7 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 def restArticles(
 	PAGE: Annotated[int, fastapi.Query(alias="page", ge=0)] = 0, # I strongly believe `ge` means "greater or equal than", for validation so no funny person can run a negative number here
 	SEARCH: Annotated[str | None, fastapi.Query(alias="search")] = None,
-	TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")
+	TOKEN: str | None = fastapi.Header(alias="Authorization", default=None)
 ) -> Type.Response.Articles:
 	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
 
@@ -110,7 +110,7 @@ def restArticles(
 		for R in csv.DictReader(CSV):
 			article: Type.Data.Article = __processRow(cast(Type.Data.CatalogRow, R));
 
-			if (SEARCH and not R["name"].lower().startswith(SEARCH)): continue;
+			if (SEARCH and not R["name"].lower().startswith(SEARCH.lower())): continue;
 			if (UJSON):
 				if (any(X in article["Allergens"] for X in UJSON["Allergies"])): continue;
 				if (len(UJSON["Diets"]) != 0):

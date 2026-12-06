@@ -19,7 +19,7 @@ import uuid;
 def restUserInfo(TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Response.User:
 	""" Get basic user information. """
 	uJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
-	del uJSON["Telemetry"]; # type: ignore
+	uJSON.pop("Telemetry", None); # type: ignore
 
 	return uJSON;
 
