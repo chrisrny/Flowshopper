@@ -15,6 +15,12 @@ ALLERGEN = Literal["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "s
 DIET = Literal["gluten_free", "vegan", "vegetarian"];
 NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
 
+CATEGORY_LIST: list[CATEGORY] = ["Beverages", "Personal Care", "Pet", "Baby", "Food", "Household"];
+SUBCATEGORY_LIST: list[SUBCATEGORY] = ["Hair & Body", "Hygiene", "Bakery", "Fruits & Vegetables", "Juices & Smoothies", "Cleaning", "Baby", "Pet", "Oral Care", "Water & Soft Drinks", "Dairy & Eggs", "Pantry", "Paper & Kitchen", "Frozen", "Snacks & Sweets", "Meat & Fish"];
+ALLERGEN_LIST: list[ALLERGEN] = ["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "sulphites", "crustaceans", "celery", "eggs", "gluten", "fish", "nuts"];
+DIET_LIST: list[DIET] = ["gluten_free", "vegan", "vegetarian"];
+NUTRISCORE_LIST: list[NUTRISCORE] = ["A", "B", "C", "D", "E", None];
+
 
 
 
