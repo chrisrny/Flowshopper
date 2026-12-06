@@ -51,6 +51,29 @@ def restUserEdit(DATA: Type.Request.User, TOKEN: str = fastapi.Header(alias="Aut
 
 	Data.User.write(uJSON["ID"], uJSON);
 	Log.ok();
+
+	# RECO SYSTEM
+	Log.info(f"Editing villager in Reco...");
+	try:
+		RECO: httpx.Response = httpx.post(
+			f"http://{ENV.RECO_DOCKER}/villagers/{uJSON['ID']}/preferences",
+			json={
+				"diets": uJSON["Diets"],
+				"allergens": uJSON["Diets"],
+				"favorite_categories": uJSON["Categories"],
+				"personalization_consent": uJSON["Consent_Personalization"],
+				"max_suggestions": 5 # I don't recall this being communicated as needed to be handled by us the Web team, I'm leaving this hardcoded as 5 like written in the AI FastAPI docs
+			}
+		);
+		if (RECO.status_code != 200):
+			Error: str = "[Internal Server Error]";
+			try: Error = RECO.json()["message"];
+			except: pass;
+			raise Exception(f"RECO returned {RECO.status_code}: {Error}");
+		else: Log.ok();
+	except Exception as E: Log.exception(E);
+
+
 	return fastapi.Response(status_code=200);
 
 
