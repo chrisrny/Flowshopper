@@ -75,7 +75,7 @@ def restUserDelete(TOKEN: str = fastapi.Header(alias="Authorization")) -> fastap
 
 
 @API.post("/v1/user/login")
-def restUserLogin(DATA: Type.Request.User_Login) -> Type.Response.String:
+def restUserLogin(DATA: Type.Request.UserLogin) -> Type.Response.String:
 	""" Log into an user. """
 	if (not File.exists(f"Data/Users/{DATA['ID']}.json")): raise ExceptionAPI(404, f"User of ID \"{DATA['ID']}\" does not exist!");
 
