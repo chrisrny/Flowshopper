@@ -5,8 +5,9 @@ from ... import Data;
 from ... import Type;
 
 
-import os;
+import httpx;
 import uuid;
+import os;
 
 
 
@@ -109,6 +110,23 @@ def restUserRegister() -> Type.Response.String:
 			"DISMISS": []
 		}
 	});
+
+
+	# RECO SYSTEM
+	Log.info(f"Adding villager to Reco...");
+	try:
+		RECO: httpx.Response = httpx.post(
+			f"http://{ENV.RECO_DOCKER}/villagers",
+			json={"villager_id": UID}
+		);
+		if (RECO.status_code != 200):
+			Error: str = "[Internal Server Error]";
+			try: Error = RECO.json()["message"];
+			except: pass;
+			raise Exception(f"RECO returned {RECO.status_code}: {Error}");
+		else: Log.ok();
+	except Exception as E: Log.exception(E);
+
 
 	return restUserLogin({
 		"ID": UID
