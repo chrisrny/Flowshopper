@@ -168,3 +168,11 @@ def test_events(client, service):
 	client.post("/events", json={"events": [event]})
 	assert service.in_stock[top]  # an event already received is not applied again
 	assert client.post("/events", json={"no": "events"}).status_code == 400
+
+
+def test_docs_show_bodies_and_responses(client):
+	spec = client.get("/openapi.json").json()
+	rerank = spec["paths"]["/recommendations/rerank"]["post"]
+	assert rerank["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith("/RerankRequest")
+	assert rerank["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith("/Reranked")
+	assert all("422" not in operation["responses"] for path in spec["paths"].values() for operation in path.values())

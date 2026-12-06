@@ -34,6 +34,7 @@ Also `POST /villagers` (201, or 200 if it exists), `PUT /villagers/{id}/preferen
 - **Scores:** buy again and similar return the model's probability / similarity; ranking-only models get
   1 for the first product, then evenly down.
 - **Errors:** `{"error", "message"}` as in the contract; an unexpected bug answers `500 internal_error`.
+- **Bodies:** every request and response body is a Pydantic model (`schemas.py`), shown on `/docs`; an invalid body answers `400 invalid_parameter`.
 - **Villager ids:** any unique string (e.g. a Web UUID). The 1000 villagers of `users.csv` must keep their
   `V-xxxx` id, otherwise their purchase history is lost.
 - **Deleted villagers** disappear at once; their past orders count in global statistics until the next retraining.
