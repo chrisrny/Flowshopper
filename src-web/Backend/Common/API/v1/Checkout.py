@@ -6,6 +6,7 @@ from ... import Type;
 
 import datetime;
 import stripe;
+import httpx;
 import uuid;
 import csv;
 
@@ -111,8 +112,26 @@ async def restStripe(R: fastapi.Request) -> fastapi.Response:
 			"Articles": {}
 		};
 
+		# For Reco System, done here due to payload
+		Reco_Body: dict[str, Any] = {
+			"event_id": uuid.uuid4().hex, # Not sure why this is my job to do that
+			"type": "order_paid",
+			"villager_id": UID,
+			"timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), # Again, reco spaghetti
+			"payload": {
+				"order_id": Order["ID"],
+				"items": []
+			}
+		};
+
+
 		for ARTICLE in ARTICLES.data:
 			Order["Articles"][ARTICLE.price.product.metadata.get("ID")] = cast(int, ARTICLE.quantity); # type: ignore
+			Reco_Body["payload"]["items"].append({
+				"product_id": ARTICLE.price.product.metadata.get("ID"), # type: ignore
+				"quantity": cast(int, ARTICLE.quantity),
+				"unit_price": ARTICLE.price.unit_amount_decimal # type: ignore
+			});
 
 			with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
 				READER = csv.DictReader(CSV);
@@ -132,7 +151,23 @@ async def restStripe(R: fastapi.Request) -> fastapi.Response:
 
 
 		File.writeJSON(f"Data/Order/{Order['ID']}.json", Order);
+
+
+		# RECO SYSTEM - EVENT 
+		Log.info(f"Sending event to Reco...");
+		try:
+			RECO: httpx.Response = httpx.post(f"http://{ENV.RECO_DOCKER}/event", json=Reco_Body);
+			if (RECO.status_code != 202):
+				Error: str = "[Internal Server Error]";
+				try: Error = RECO.json()["message"];
+				except: pass;
+				raise Exception(f"RECO returned {RECO.status_code}: {Error}");
+			else: Log.ok();
+		except Exception as EX: Log.exception(EX);
+
+
 		# TODO (eventually): Websockets call to update all clients on stock updates.
+
 
 
 	return fastapi.Response(status_code=200);
