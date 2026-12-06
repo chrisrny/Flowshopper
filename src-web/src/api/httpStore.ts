@@ -24,6 +24,7 @@ export type Article = {
 	Protein: number | null;
 	Fiber: number | null;
 	Nutriscore: string | null;
+	Similar?: RecoEvent[];
 };
 
 export type ArticlePage = {
@@ -39,6 +40,8 @@ export type TelemetryEvent = (typeof TELEMETRY_EVENTS)[number];
 
 export type TelemetryFeature = "POPULAR" | "USUAL" | "BUY_IT_AGAIN" | "FOR_YOU" | "SIMILAR";
 
+export type RecoEvent = { Data: string; Reason?: string | null; Feature: TelemetryFeature | null };
+
 export type Telemetry = { Event: TelemetryEvent; Data: string; Feature: TelemetryFeature | null };
 
 export type User = {
@@ -49,23 +52,18 @@ export type User = {
 	Orders?: string[];
 	Consent_Personalization?: boolean;
 	Consent_Analytics?: boolean;
-	Telemetry?: Partial<Record<TelemetryEvent, { Data: string; Feature: TelemetryFeature | null }[]>>;
+	Telemetry?: Partial<Record<TelemetryEvent, RecoEvent[]>>;
 };
 
 export type UserOrder = { ID: string; UID?: string; Date: string; Articles: Record<string, number> };
 
-export type EventLog = { Batch: EventBatch; Result: "accepted" | "failed"; At: string };
 
-export type UserData = User | {
-	User: User;
-	Sent_To_Recommendation?: { Events?: EventLog[] } & Record<string, unknown>;
-};
 
 export const RECENT_ORDERS = 10;
 
 export const HOME_LISTS_MS = 30000;
 
-type RawItem = string | { product_id?: string; ID?: string; Data?: string; score?: number; reason?: string; Reason?: string | null };
+type RawItem = string | RecoEvent | { product_id?: string; ID?: string; Data?: string; score?: number; reason?: string; Reason?: string | null };
 
 type RawReco = (Omit<Partial<RecoResponse>, "items"> & { items?: RawItem[] }) | RawItem[] | null | undefined;
 
@@ -143,12 +141,12 @@ export function toReco(raw: RawReco, feature: Feature): RecoResponse {
 	const list: RawItem[] = Array.isArray(raw) ? raw : raw?.items ?? [];
 	const items: RecoItem[] = list
 		.map((item, index): RecoItem | null => {
-			const productId = typeof item === "string" ? item : item.product_id ?? item.ID ?? item.Data;
+			const productId = typeof item === "string" ? item : "Data" in item && item.Data ? item.Data : "product_id" in item ? item.product_id ?? item.ID : undefined;
 			if (!productId) {
 				return null;
 			}
-			const reason = typeof item === "string" ? "" : item.reason ?? item.Reason ?? "";
-			const score = typeof item === "string" || item.score === undefined ? 1 - index / Math.max(1, list.length) : item.score;
+			const reason = typeof item === "string" ? "" : ("reason" in item ? item.reason : undefined) ?? item.Reason ?? "";
+			const score = typeof item === "string" || !("score" in item) || item.score === undefined ? 1 - index / Math.max(1, list.length) : item.score;
 			return { product_id: productId, score, reason };
 		})
 		.filter((item): item is RecoItem => item !== null);
@@ -275,7 +273,7 @@ export class HttpStore implements StoreApi {
 	private token: string | null = null;
 	private villagerId: string | null = null;
 	private prices = new Map<string, number>();
-	private homeLists: { limit: number; at: number; lists: Promise<Record<string, RawReco>> } | null = null;
+	private homeLists: { at: number; lists: Promise<Record<string, RawReco>> } | null = null;
 	private telemetryQueue: Promise<unknown> = Promise.resolve();
 	private draining = false;
 
@@ -462,11 +460,11 @@ export class HttpStore implements StoreApi {
 		return villager;
 	}
 
-	private loadHomeLists(limit: number) {
+	private loadHomeLists() {
 		const now = Date.now();
-		if (!this.homeLists || this.homeLists.limit !== limit || now - this.homeLists.at > HOME_LISTS_MS) {
-			const lists = this.request<Record<string, RawReco>>("GET", `/api/v1/recommendations?limit=${limit}`);
-			const entry = { limit, at: now, lists };
+		if (!this.homeLists || now - this.homeLists.at > HOME_LISTS_MS) {
+			const lists = this.request<Record<string, RawReco>>("GET", "/api/v1/recommendations");
+			const entry = { at: now, lists };
 			lists.catch(() => {
 				if (this.homeLists === entry) {
 					this.homeLists = null;
@@ -479,13 +477,12 @@ export class HttpStore implements StoreApi {
 
 	async recommend(_villagerId: string, query: RecoQuery, signal: AbortSignal): Promise<RecoResponse> {
 		if (query.endpoint === "similar") {
-			const params = new URLSearchParams({ limit: String(query.limit) });
-			const article = await this.request<{ Similar?: RawReco }>("GET", `/api/v1/article/${encodeURIComponent(query.productId ?? "")}?${params}`, undefined, signal);
+			const article = await this.request<Article>("GET", `/api/v1/article/${encodeURIComponent(query.productId ?? "")}`, undefined, signal);
 			const response = toReco(article?.Similar, query.context ? "replace" : "similar");
 			return { ...response, items: response.items.filter((item) => item.product_id !== query.productId).slice(0, query.limit) };
 		}
 		const { key, feature } = HOME_KEYS[query.endpoint];
-		const lists = await abortable(this.loadHomeLists(query.limit), signal);
+		const lists = await abortable(this.loadHomeLists(), signal);
 		const response = toReco(lists?.[key], feature);
 		return { ...response, items: response.items.slice(0, query.limit) };
 	}
@@ -534,17 +531,12 @@ export class HttpStore implements StoreApi {
 	}
 
 	async getMyData(): Promise<MyData> {
-		const [villager, data, prices] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/api/v1/user/data"), this.knownPrices()]);
-		const wrapped = "User" in data && data.User ? data : null;
-		const user = wrapped ? wrapped.User : (data as User);
+		const [villager, user, prices] = await Promise.all([this.currentVillager(), this.request<User>("GET", "/api/v1/user/data"), this.knownPrices()]);
 		const ids = [...(user.Orders ?? [])].sort().reverse().slice(0, RECENT_ORDERS);
 		const settled = await Promise.allSettled(ids.map((id) => this.request<UserOrder>("GET", `/api/v1/order/${encodeURIComponent(id)}`)));
 		const orders = settled.flatMap((result) => (result.status === "fulfilled" && result.value?.ID && result.value.Date ? [result.value] : []));
-		const sent = wrapped?.Sent_To_Recommendation?.Events;
 		const stored = fromTelemetry(user.ID, user.Telemetry);
-		const batches: SentBatch[] = Array.isArray(sent)
-			? sent.map((log): SentBatch => ({ batch: log.Batch, result: log.Result, at: log.At }))
-			: stored.length ? [{ batch: { batch_id: "stored", sent_at: "", simulated: false, channel: "reco", events: stored }, result: "accepted", at: "" }] : [];
+		const batches: SentBatch[] = stored.length ? [{ batch: { batch_id: "stored", sent_at: "", simulated: false, channel: "reco", events: stored }, result: "accepted", at: "" }] : [];
 		return {
 			villager,
 			orders: orders.map((order) => toOrder(order, prices)).sort((a, b) => b.date.localeCompare(a.date)),
