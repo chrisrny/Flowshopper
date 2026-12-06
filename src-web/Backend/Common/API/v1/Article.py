@@ -8,6 +8,7 @@ from ... import Type;
 from typing import Annotated;
 
 import csv;
+import math;
 
 
 
@@ -77,8 +78,32 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 
 @API.get("/v1/articles")
 def restArticles(
-	PAGE: Annotated[str | None, fastapi.Query(alias="page")],
+	PAGE: Annotated[int, fastapi.Query(alias="page", default=0, ge=0)], # I strongly believe `ge` means "greater or equal than", for validation so no funny person can run a negative number here
 	SEARCH: Annotated[str | None, fastapi.Query(alias="search")],
 	TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")
 ) -> Type.Response.Articles:
-	
+	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
+
+	# This is OUTRAGEOUSLY SLOW! o7 for my AMD 3015e
+	Articles: list[Type.Data.Article] = [];
+	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
+		for R in csv.DictReader(CSV):
+			article: Type.Data.Article = __processRow(cast(Type.Data.Catalogue_Row, R));
+
+			if (SEARCH and not R["name"].lower().startswith(SEARCH)): continue;
+			if (UJSON):
+				if (any(X in article["Allergens"] for X in UJSON["Allergies"])): continue;
+				if (len(UJSON["Diets"]) != 0):
+					if (not any(X in article["Labels"] for X in UJSON["Diets"])): continue;
+
+			Articles.append(article);
+
+	# TODO: Reco System implementation: use `sorted` to get recommended items first
+	...;
+
+	return {
+		"page": PAGE,
+		"page_total": math.ceil(len(Articles) / 50),
+		"results": len(Articles),
+		"info": Articles[(PAGE * 50) : ((PAGE+1) * 50)]
+	};
