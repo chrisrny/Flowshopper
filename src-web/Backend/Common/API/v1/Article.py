@@ -17,7 +17,7 @@ import math;
 
 
 
-def __processRow(R: Type.Data.Catalog_Row) -> Type.Data.Article:
+def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 	# Having to process this every row very frequently is really bad... Too bad! No time to make it nice by converting the CSV into some other format that I think *may* be better!
 	return {
 		"ID": R["id"],
@@ -56,10 +56,10 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 	""" Get a singular article's information and other similar articles. """
 	if (TOKEN): uJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
 
-	row: Type.Data.Catalog_Row | None = None;
+	row: Type.Data.CatalogRow | None = None;
 	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
 		for R in csv.DictReader(CSV):
-			R = cast(Type.Data.Catalog_Row, R);
+			R = cast(Type.Data.CatalogRow, R);
 			if (R["id"] != ID): continue;
 			row = R;
 			break;
@@ -89,7 +89,7 @@ def restArticles(
 	Articles: list[Type.Data.Article] = [];
 	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
 		for R in csv.DictReader(CSV):
-			article: Type.Data.Article = __processRow(cast(Type.Data.Catalog_Row, R));
+			article: Type.Data.Article = __processRow(cast(Type.Data.CatalogRow, R));
 
 			if (SEARCH and not R["name"].lower().startswith(SEARCH)): continue;
 			if (UJSON):
