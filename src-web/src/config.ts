@@ -13,7 +13,8 @@ export const config = {
 	eventBatchSize: number(env.VITE_EVENT_BATCH_SIZE, 20),
 	eventFlushMs: number(env.VITE_EVENT_FLUSH_MS, 10000),
 	mockRecoDelayMs: number(env.VITE_MOCK_RECO_DELAY_MS, 0),
-	mockRecoDown: env.VITE_MOCK_RECO_DOWN === "true"
+	mockRecoDown: env.VITE_MOCK_RECO_DOWN === "true",
+	catalogFile: env.VITE_CATALOG_FILE === "none" ? null : env.VITE_CATALOG_FILE || `${env.BASE_URL ?? "/"}mock/catalog.json`
 } as const;
 
 export const SUGGESTIONS_DEFAULT = 5;
