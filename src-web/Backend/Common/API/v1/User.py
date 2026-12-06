@@ -3,6 +3,7 @@ from ...Globals import *;
 from ... import Auth;
 from ... import Data;
 from ... import Type;
+from ...Reco import Reco;
 
 
 import os;
@@ -49,6 +50,7 @@ def restUserEdit(DATA: Type.Request.User, TOKEN: str = fastapi.Header(alias="Aut
 	uJSON["Consent_Analytics"] = DATA["Consent_Analytics"];
 
 	Data.User.write(uJSON["ID"], uJSON);
+	Reco.preferences(uJSON);
 	Log.ok();
 	return fastapi.Response(status_code=200);
 
@@ -70,6 +72,8 @@ def restUserDelete(TOKEN: str = fastapi.Header(alias="Authorization")) -> fastap
 	try: os.remove(f"Data/Users/{UJSON['ID']}.json"); Log.ok();
 	except Exception as E: Log.exception(E);
 
+	Reco.delete(UJSON["ID"]);
+
 	return fastapi.Response(status_code=204);
 
 
@@ -77,8 +81,10 @@ def restUserDelete(TOKEN: str = fastapi.Header(alias="Authorization")) -> fastap
 @API.post("/v1/user/login")
 def restUserLogin(DATA: Type.Request.UserLogin) -> Type.Response.String:
 	""" Log into an user. """
-	if (not File.exists(f"Data/Users/{DATA['ID']}.json")): raise ExceptionAPI(404, f"User of ID \"{DATA['ID']}\" does not exist!");
+	UJSON: Type.Data.User | None = Data.User.read(DATA["ID"]);
+	if (not UJSON): raise ExceptionAPI(404, f"User of ID \"{DATA['ID']}\" does not exist!");
 
+	Reco.declare(UJSON);
 	Log.info(f"{DATA['ID']} logged on.");
 	return {
 		"error": False,

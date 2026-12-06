@@ -26,6 +26,8 @@ class ENV:
 	ROOT_PATH: str = os.getenv("ROOT_PATH", "/");
 	JWT_EXPIRE: int = int(os.getenv("JWT_EXPIRE", 60)) * Time.Unix.MINUTE;
 	RECO_DOCKER: str = os.getenv("RECO_DOCKER", "reco:8000"); # Used to access the Reco docker
+	RECO_TIMEOUT: float = float(os.getenv("RECO_TIMEOUT", 0.5));
+	RECO_LIMIT: int = int(os.getenv("RECO_LIMIT", 10));
 
 
 

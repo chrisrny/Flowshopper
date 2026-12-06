@@ -3,6 +3,7 @@ from ...Globals import *;
 from ... import Auth;
 from ... import Data;
 from ... import Type;
+from ...Reco import Reco;
 
 
 from typing import Annotated;
@@ -55,7 +56,7 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 @API.get("/v1/article/{ID}")
 def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization", default=None)) -> Type.Data.Article:
 	""" Get a singular article's information and other similar articles. """
-	if (TOKEN): UJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
+	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
 
 	row: Type.Data.CatalogRow | None = None;
 	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
@@ -68,24 +69,7 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 	if (not row): raise ExceptionAPI(404, f"Article of ID \"{ID}\" was not found!");
 	Article: Type.Data.Article = __processRow(row); del row;
 
-	# RECO SYSTEM
-	Log.info(f"Acquiring similar articles to {ID}...");
-	try:
-		RECO: httpx.Response = httpx.get(f"http://{ENV.RECO_DOCKER}/recommendations/similar?product_id={ID}&limit=5" + f"&villager_id={UJSON['ID']}" if (TOKEN) else ""); # pyright: ignore[reportPossiblyUnboundVariable]
-		if (RECO.status_code != 200):
-			Error: str = "[Internal Server Error]";
-			try: Error = RECO.json()["message"];
-			except: pass;
-			raise Exception(f"RECO returned {RECO.status_code}: {Error}");
-		else:
-			for ARTICLE in RECO.json()["items"]: # The entire Reco system is built on Python yet has NO TYPINGS, g r e a t. I ain't gonna bother writing my own documentation for it there's no time...
-				Article["Similar"].append({
-					"Data": ARTICLE["product_id"],
-					"Reason": ARTICLE["reason"] + f" | Score {ARTICLE['score']}",
-					"Feature": None
-				});
-			Log.ok();
-	except Exception as E: Log.exception(E);
+	Article["Similar"] = Reco.similar(UJSON, ID);
 
 
 	return Article;

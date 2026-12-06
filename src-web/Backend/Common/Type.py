@@ -14,6 +14,7 @@ SUBCATEGORY = Literal["Hair & Body", "Hygiene", "Bakery", "Fruits & Vegetables",
 ALLERGEN = Literal["molluscs", "peanuts", "soy", "milk", "mustard", "sesame", "sulphites", "crustaceans", "celery", "eggs", "gluten", "fish", "nuts"];
 DIET = Literal["gluten_free", "vegan", "vegetarian"];
 NUTRISCORE = Literal["A", "B", "C", "D", "E", None];
+RECO_FEATURE = Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"];
 
 
 
@@ -245,7 +246,7 @@ class Telemetry(TypedDict):
 class RecoEvent(TypedDict):
 	Data: str; # Either article id, or search query depending on value of Event.
 	Reason: str | None;
-	Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
+	Feature: RECO_FEATURE | None;
 
 
 
