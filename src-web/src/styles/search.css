@@ -1,0 +1,184 @@
+.search-page {
+	display: grid;
+	gap: 1rem;
+}
+
+.results-bar {
+	background: var(--surface);
+	border-radius: var(--radius);
+	padding: 0.75rem 1rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1.25rem;
+}
+
+.results-title {
+	font-size: 1.4rem;
+}
+
+.results-count {
+	color: var(--muted);
+}
+
+.results-sort {
+	margin-left: auto;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.9rem;
+}
+
+.results-sort .input {
+	width: auto;
+	min-height: 2.5rem;
+	border-width: 0.09375rem;
+	background: var(--sand);
+}
+
+.search-layout {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 1.5rem;
+}
+
+.filters-side {
+	flex: 1 1 14rem;
+	max-width: 16.5rem;
+}
+
+.filters-toggle {
+	display: none;
+}
+
+.filters {
+	display: grid;
+	gap: 1.25rem;
+}
+
+.filter-allergens {
+	background: #fbe6df;
+	border-radius: var(--radius);
+	padding: 0.75rem 0.9rem;
+}
+
+.filter-allergens label {
+	font-weight: 700;
+}
+
+.filter-group {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	min-width: 0;
+}
+
+.filter-group legend,
+.filter-group .fieldset-plain legend {
+	font-weight: 800;
+	font-size: 0.95rem;
+	margin-bottom: 0.35rem;
+	padding: 0;
+}
+
+.score-buttons {
+	display: flex;
+	gap: 0.35rem;
+}
+
+.score-button {
+	width: 2.75rem;
+	height: 2.75rem;
+	border-radius: var(--radius-small);
+	border: 0.125rem solid var(--line-strong);
+	background: var(--surface);
+	color: var(--ink);
+	font: inherit;
+	font-weight: 800;
+	cursor: pointer;
+}
+
+.score-button[aria-pressed="true"] {
+	background: var(--ink);
+	border-color: var(--ink);
+	color: #ffffff;
+}
+
+.score-a {
+	border-color: #1e7b3a;
+}
+
+.score-b {
+	border-color: #3f7a1c;
+}
+
+.score-c {
+	border-color: #9a7a00;
+}
+
+.score-d {
+	border-color: #a85a00;
+}
+
+.score-e {
+	border-color: #b8301a;
+}
+
+.price-range {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.results {
+	flex: 999 1 36rem;
+	min-width: 0;
+	display: grid;
+	gap: 1rem;
+}
+
+.product-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+	gap: 1rem;
+}
+
+.product-grid > li {
+	display: flex;
+}
+
+.product-card {
+	flex: 1;
+	background: var(--surface);
+	border-radius: var(--radius);
+	padding: 0.75rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.product-card-tile {
+	height: 10rem;
+	margin-bottom: 0.25rem;
+}
+
+.product-card-name {
+	font-family: var(--body);
+	font-weight: 600;
+	font-size: 0.95rem;
+	line-height: 1.35;
+}
+
+.product-card-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: auto;
+	padding-top: 0.25rem;
+}
+
+.show-more {
+	display: flex;
+	justify-content: center;
+}
