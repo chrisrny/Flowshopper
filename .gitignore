@@ -1,4 +1,5 @@
 .obsidian/
+<<<<<<< HEAD
 
 # Python Files
 .venv/
@@ -7,3 +8,8 @@ __pycache__/
 
 # Data for Backend
 src-web/Backend/Data
+=======
+__pycache__/
+.pytest_cache/
+.venv/
+>>>>>>> origin/main-ai
