@@ -15,7 +15,7 @@ import csv;
 
 
 
-@API.get("/v1/checkout")
+@API.post("/v1/checkout")
 def restCheckout(CHECKOUT: Type.Request.Checkout, TOKEN: str = fastapi.Header(alias="Authorization")) -> Type.Response.String:
 	""" Purchase items. """
 	class __ArticleData(TypedDict):
@@ -66,3 +66,4 @@ def restCheckout(CHECKOUT: Type.Request.Checkout, TOKEN: str = fastapi.Header(al
 		"error": False,
 		"data": cast(str, SESSION.url)
 	};
+	
