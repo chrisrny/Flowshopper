@@ -45,6 +45,15 @@ python3 src-ai/serve.py
   for example `RECO_API_PORT=8001 python3 src-ai/serve.py`.
 - `GET /health` answers `loading` while the models are trained, then `ready`.
 
+With Docker, from the repository root (no Python needed on the machine):
+
+```bash
+docker compose -f docker-compose.ai.yml up --build
+```
+
+The container is marked healthy once `/health` answers `ready`. The Web team can copy the `reco` service of
+`docker-compose.ai.yml` into its own compose file; the backend then reaches the service at `http://reco:8000`.
+
 ## Reproduce the results
 
 Each script trains the models on the train set and prints the results on the test set (shared protocol).
