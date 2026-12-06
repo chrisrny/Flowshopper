@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -202,5 +202,20 @@ describe("storefront", () => {
 	it("tells the villager when the store cannot open", async () => {
 		renderApp("/", new MockStore(async () => new Response("", { status: 500 }), "/mock/"));
 		expect(await screen.findByRole("heading", { level: 1, name: "The store cannot open right now" })).toBeInTheDocument();
+	});
+
+	it("brings the villager back from the payment page, with or without paying", async () => {
+		const store = new MockStore(fakeFetch(), "/mock/");
+		const first = renderApp("/", store);
+		await signIn(first.user, "V-0001");
+		cleanup();
+		localStorage.setItem("fs.cart.V-0001", JSON.stringify([{ productId: "FS-0001", quantity: 2, source: "none" }]));
+		renderApp("/checkout/cancel", store);
+		expect(await screen.findByRole("heading", { level: 1, name: "Payment cancelled" })).toBeInTheDocument();
+		expect(await screen.findByText("Nothing was charged. Your cart is kept, with 2 items.")).toBeInTheDocument();
+		cleanup();
+		renderApp("/checkout/success", store);
+		expect(await screen.findByRole("heading", { level: 1, name: "Thank you, your payment went through" })).toBeInTheDocument();
+		await waitFor(() => expect(JSON.parse(localStorage.getItem("fs.cart.V-0001") ?? "[]")).toEqual([]));
 	});
 });

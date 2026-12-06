@@ -151,7 +151,8 @@ export function toReco(raw: RawReco, feature: Feature): RecoResponse {
 		})
 		.filter((item): item is RecoItem => item !== null);
 	const meta = Array.isArray(raw) ? {} : raw ?? {};
-	const status: RecoStatus = meta.status ?? (items.length ? "ok" : "empty_low_confidence");
+	const fallback = feature !== "popular" && list.length > 0 && list.every((item) => typeof item === "object" && "Feature" in item && item.Feature === "POPULAR");
+	const status: RecoStatus = meta.status ?? (fallback ? "fallback_popular" : items.length ? "ok" : "empty_low_confidence");
 	return {
 		request_id: meta.request_id ?? `r-site-${Date.now().toString(36)}-${++localRequests}`,
 		feature: meta.feature ?? feature,
@@ -191,7 +192,7 @@ const defaultSettings = (isNew: boolean): LocalSettings => ({
 
 const BASIS: Record<string, string> = { g: "per kg", ml: "per L", piece: "per piece" };
 
-const list = (value: string[] | string | null | undefined) => (Array.isArray(value) ? value : (value ?? "").split("|").map((v) => v.trim()).filter(Boolean));
+const list = (value: string[] | string | null | undefined) => (Array.isArray(value) ? value : (value ?? "").split("|")).map((v) => v.trim()).filter(Boolean);
 
 const unwrap = <T>(body: unknown): T => (body && typeof body === "object" && "data" in body ? (body as { data: T }).data : (body as T));
 
@@ -511,6 +512,9 @@ export class HttpStore implements StoreApi {
 		} catch (error) {
 			if (routeMissing(error)) {
 				throw new ApiError("checkout_unavailable", "Ordering online is not open yet. Your cart is kept, please try again later.", 404);
+			}
+			if (error instanceof ApiError && error.status !== undefined && error.status >= 500) {
+				throw new ApiError("payment_unavailable", "The payment could not start. Nothing was charged and your cart is kept. Please try again in a few minutes.", error.status);
 			}
 			throw error;
 		}

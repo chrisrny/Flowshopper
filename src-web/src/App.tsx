@@ -4,6 +4,7 @@ import type { StoreApi } from "~/api/store";
 import { Layout, PageTitle } from "~/components/Layout";
 import { CartPage } from "~/pages/CartPage";
 import { CheckoutPage } from "~/pages/CheckoutPage";
+import { PaymentCancelPage, PaymentSuccessPage } from "~/pages/PaymentReturnPage";
 import { ComparePage } from "~/pages/ComparePage";
 import { HomePage } from "~/pages/HomePage";
 import { MyDataPage } from "~/pages/MyDataPage";
@@ -57,6 +58,8 @@ function Screen() {
 			<Route path="/compare" element={<ComparePage />} />
 			<Route path="/cart" element={<CartPage />} />
 			<Route path="/checkout" element={<CheckoutPage />} />
+			<Route path="/checkout/success" element={<PaymentSuccessPage />} />
+			<Route path="/checkout/cancel" element={<PaymentCancelPage />} />
 			<Route path="/profile" element={<ProfilePage />} />
 			<Route path="/my-data" element={<MyDataPage />} />
 			<Route path="*" element={<NotFoundPage />} />

@@ -151,6 +151,8 @@ describe("http store", () => {
 		const products = await store.loadCatalog();
 		expect(products.map((p) => p.id)).toEqual(["FS-0001", "FS-0002", "FS-0003"]);
 		expect(products[0]).toMatchObject({ unitPriceBasis: "per kg", labels: ["vegan", "gluten_free"], nutrition: { energyKcal: 250, fiber: null }, nutriscore: "B" });
+		const blanks = new HttpStore("http://api", (async () => reply(200, { page: 0, page_total: 1, results: 1, info: [{ ...article("FS-0001"), Labels: [""], Allergens: [""], Nutriscore: null }] })) as unknown as typeof fetch);
+		expect((await blanks.loadCatalog())[0]).toMatchObject({ labels: [], allergens: [], nutriscore: null });
 		const fallback = new HttpStore("http://api", backend({ articles: false }) as unknown as typeof fetch, undefined, { catalogFile: "/mock/catalog.json" });
 		expect(await fallback.loadCatalog()).toEqual([{ id: "FS-0009", name: "File product", price: 50 }]);
 		const strict = new HttpStore("http://api", backend({ articles: false }) as unknown as typeof fetch);
@@ -196,6 +198,10 @@ describe("http store", () => {
 		expect(usual.request_id).toMatch(/^r-site-/);
 		expect(popular.items.map((item) => item.product_id)).toEqual(["FS-0002"]);
 		expect(again).toMatchObject({ status: "empty_low_confidence", items: [] });
+		const cold = new HttpStore("http://api", (async (url: string) => (url.endsWith("/user/login") ? reply(200, { data: "jwt" }) : url.endsWith("/user/info") ? reply(200, user) : reply(200, { data: { MOST_BOUGHT_ISLAND: [{ Data: "FS-0002", Reason: "Popular", Feature: "POPULAR" }], MOST_BOUGHT_VILLAGER: [{ Data: "FS-0002", Reason: "Popular with other villagers", Feature: "POPULAR" }] } }))) as unknown as typeof fetch);
+		await cold.signIn("V-0001");
+		expect(await cold.recommend("V-0001", { endpoint: "usual", limit: 5 }, signal())).toMatchObject({ status: "fallback_popular", items: [{ product_id: "FS-0002" }] });
+		expect(await cold.recommend("V-0001", { endpoint: "popular", limit: 5 }, signal())).toMatchObject({ status: "ok" });
 		expect(forYou.items[0]).toMatchObject({ product_id: "FS-0003", reason: "Often bought with your usual milk" });
 		expect(calls(fetcher).filter(([path]) => path!.startsWith("/recommendations"))).toEqual([["/recommendations?limit=5", "GET", "jwt-token"]]);
 		const similar = await store.recommend("V-0001", { endpoint: "similar", productId: "FS-0001", limit: 5 }, signal());
@@ -293,6 +299,8 @@ describe("http store", () => {
 		const closed = new HttpStore("http://api", backend({ checkout: false }) as unknown as typeof fetch);
 		await closed.loadCatalog();
 		await expect(closed.checkout("V-0001", [{ productId: "FS-0001", quantity: 1, source: "none" }])).rejects.toMatchObject({ code: "checkout_unavailable", message: "Ordering online is not open yet. Your cart is kept, please try again later." });
+		const broken = new HttpStore("http://api", (async (url: string) => (url.endsWith("/checkout") ? new Response("Internal Server Error", { status: 500 }) : reply(200, { page: 0, page_total: 1, results: 0, info: [] }))) as unknown as typeof fetch);
+		await expect(broken.checkout("V-0001", [{ productId: "FS-0001", quantity: 1, source: "none" }])).rejects.toMatchObject({ code: "payment_unavailable", status: 500 });
 	});
 
 	it("goes to the payment page when checkout returns a link", async () => {
