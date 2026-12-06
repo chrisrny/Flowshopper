@@ -71,6 +71,22 @@ def restUserDelete(TOKEN: str = fastapi.Header(alias="Authorization")) -> fastap
 	try: os.remove(f"Data/Users/{UJSON['ID']}.json"); Log.ok();
 	except Exception as E: Log.exception(E);
 
+
+	# RECO SYSTEM
+	Log.info(f"Removing villager in Reco...");
+	try:
+		RECO: httpx.Response = httpx.delete(
+			f"http://{ENV.RECO_DOCKER}/villagers/{UJSON['ID']}"
+		);
+		if (RECO.status_code != 204):
+			Error: str = "[Internal Server Error]";
+			try: Error = RECO.json()["message"];
+			except: pass;
+			raise Exception(f"RECO returned {RECO.status_code}: {Error}");
+		else: Log.ok();
+	except Exception as E: Log.exception(E);
+
+
 	return fastapi.Response(status_code=204);
 
 
@@ -119,7 +135,7 @@ def restUserRegister() -> Type.Response.String:
 			f"http://{ENV.RECO_DOCKER}/villagers",
 			json={"villager_id": UID}
 		);
-		if (RECO.status_code != 200):
+		if (RECO.status_code not in [200, 201]):
 			Error: str = "[Internal Server Error]";
 			try: Error = RECO.json()["message"];
 			except: pass;
