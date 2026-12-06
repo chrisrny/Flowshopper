@@ -12,6 +12,12 @@ import csv;
 
 
 
+stripe.api_key = ENV.read("STRIPE_KEY");
+
+
+
+
+
 
 
 
@@ -50,7 +56,10 @@ def restCheckout(CHECKOUT: Type.Request.Checkout, TOKEN: str = fastapi.Header(al
 				"price_data": {
 					"currency": "eur",
 					"product_data": {
-						"name": ARTICLE["Name"]
+						"name": ARTICLE["Name"],
+						"metadata": {
+							"ID": ARTICLE["ID"]
+						}
 					},
 					"unit_amount": int(ARTICLE["Unit"] * 100) # For some reason this shit doesn't allow floats
 				},
@@ -58,6 +67,9 @@ def restCheckout(CHECKOUT: Type.Request.Checkout, TOKEN: str = fastapi.Header(al
 			}
 			for ARTICLE in Validated
 		],
+		metadata={
+			"UID": UJSON["ID"]
+		},
 		success_url="/checkout/success",
 		cancel_url="/checkout/cancel"
 	);
@@ -66,4 +78,3 @@ def restCheckout(CHECKOUT: Type.Request.Checkout, TOKEN: str = fastapi.Header(al
 		"error": False,
 		"data": cast(str, SESSION.url)
 	};
-	
