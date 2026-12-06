@@ -96,8 +96,8 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 
 @API.get("/v1/articles")
 def restArticles(
-	PAGE: Annotated[int, fastapi.Query(alias="page", default=0, ge=0)], # I strongly believe `ge` means "greater or equal than", for validation so no funny person can run a negative number here
-	SEARCH: Annotated[str | None, fastapi.Query(alias="search")],
+	PAGE: Annotated[int, fastapi.Query(alias="page", ge=0)] = 0, # I strongly believe `ge` means "greater or equal than", for validation so no funny person can run a negative number here
+	SEARCH: Annotated[str | None, fastapi.Query(alias="search")] = None,
 	TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")
 ) -> Type.Response.Articles:
 	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
@@ -105,6 +105,7 @@ def restArticles(
 
 	# This is OUTRAGEOUSLY SLOW! o7 for my AMD 3015e
 	Articles: list[Type.Data.Article] = [];
+	IDs: list[str] = []; # sysRECO Spaghetti
 	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
 		for R in csv.DictReader(CSV):
 			article: Type.Data.Article = __processRow(cast(Type.Data.CatalogRow, R));
@@ -116,10 +117,33 @@ def restArticles(
 					if (not any(X in article["Labels"] for X in UJSON["Diets"])): continue;
 
 			Articles.append(article);
+			IDs.append(article["ID"]); # sysRECO Spaghetti
 
 
-	# TODO: Reco System implementation: use `sorted` to get recommended items first
-	...;
+	# Reco System
+	if (UJSON):
+		Log.info(f"Acquiring articles...");
+		try:
+			# I had to read the code of the sysRECO API because there was no documentation
+			# Whoever needs to see the code over there, don't. - Ascellayn
+			RECO: httpx.Response = httpx.post(
+				f"http://{ENV.RECO_DOCKER}/recommendations/rerank",
+				json={
+					"villager_id": UJSON["ID"],
+					"product_ids": IDs # sysRECO Spaghetti
+				}
+			); # pyright: ignore[reportPossiblyUnboundVariable]
+
+			if (RECO.status_code != 200):
+				Error: str = "[Internal Server Error]";
+				try: Error = RECO.json()["message"];
+				except: pass;
+				raise Exception(f"RECO returned {RECO.status_code}: {Error}");
+			else:
+				POS = {id_: i for i, id_ in enumerate(RECO.json()["product_ids"])}; # Calculate order articles should be in
+				Articles.sort(key=lambda A: POS.get(A["ID"], len(POS))); # ... and then sort them, the len(POS) is to put articles last if the RECO system for some reason misses IDs
+				Log.ok();
+		except Exception as E: Log.exception(E);
 
 
 	return {
