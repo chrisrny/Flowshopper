@@ -78,6 +78,7 @@ export function MyDataPage() {
 			.sort((a, b) => b.event.timestamp.localeCompare(a.event.timestamp))
 			.slice(0, 30)
 		: [];
+	const timed = recorded.some(({ event }) => event.timestamp);
 
 	const runErase = async () => {
 		setErasing(true);
@@ -136,12 +137,13 @@ export function MyDataPage() {
 			<section className="card stack" aria-labelledby={`${id}-events`}>
 				<h2 id={`${id}-events`}>What the store recorded</h2>
 				<p>These are only recorded with your agreement, and only for the purpose you agreed to.</p>
+				{data && recorded.length > 0 && !timed && <p className="muted">Newest first. The store does not keep the time of each action.</p>}
 				{!data ? <p className="muted">Loading…</p> : recorded.length === 0 ? <p>Nothing recorded yet.</p> : (
 					<table className="data-table">
 						<caption>Last {recorded.length} recorded actions</caption>
 						<thead>
 							<tr>
-								<th scope="col">When</th>
+								{timed && <th scope="col">When</th>}
 								<th scope="col">What</th>
 								<th scope="col">Used for</th>
 							</tr>
@@ -149,7 +151,7 @@ export function MyDataPage() {
 						<tbody>
 							{recorded.map(({ event, channel }) => (
 								<tr key={event.event_id}>
-									<td>{new Date(event.timestamp).toLocaleString("en-GB")}</td>
+									{timed && <td>{event.timestamp ? new Date(event.timestamp).toLocaleString("en-GB") : "Not recorded"}</td>}
 									<td>{describe(event, typeof event.payload.product_id === "string" ? products.get(event.payload.product_id)?.name : undefined)}</td>
 									<td>{channel === "reco" ? "Suggestions" : "Statistics"}</td>
 								</tr>

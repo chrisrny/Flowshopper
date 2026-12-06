@@ -41,7 +41,7 @@ export async function getStore(): Promise<StoreApi> {
 	if (!instance) {
 		if (config.apiMode === "http") {
 			const { HttpStore } = await import("~/api/httpStore");
-			instance = new HttpStore(config.apiUrl);
+			instance = new HttpStore(config.apiUrl, undefined, undefined, { catalogFile: config.catalogFile });
 		} else {
 			const { MockStore } = await import("~/api/mockStore");
 			instance = new MockStore();
