@@ -5,7 +5,9 @@ from ... import Data;
 from ... import Type;
 
 
+import datetime;
 import stripe;
+import uuid;
 import csv;
 
 
@@ -37,7 +39,7 @@ def restCheckout(CHECKOUT: Type.Request.Checkout, TOKEN: str = fastapi.Header(al
 	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
 		for R in csv.DictReader(CSV):
 			R = cast(Type.Data.CatalogRow, R);
-			if (R["id"] in CHECKOUT["Articles"]):
+			if (R["id"] in CHECKOUT["Articles"].keys()):
 				if (CHECKOUT["Articles"][R["id"]] > int(R["stock"])): raise ExceptionAPI(400, f"Article of ID \"{R['id']}\" doesn't have enough stock to make this order purchaseable!");
 				Validated.append({
 					"ID": R["id"],
@@ -78,3 +80,60 @@ def restCheckout(CHECKOUT: Type.Request.Checkout, TOKEN: str = fastapi.Header(al
 		"error": False,
 		"data": cast(str, SESSION.url)
 	};
+
+
+
+
+
+@API.post("/v1/stripe")
+async def restStripe(R: fastapi.Request) -> fastapi.Response:
+	try:
+		E: stripe.Event = stripe.Webhook.construct_event(
+			await R.body(),
+			R.headers.get("stripe-signature"),
+			ENV.read("STRIPE_WEBHOOK")
+		);
+	except (ValueError, stripe.SignatureVerificationError):
+		raise ExceptionAPI(400, "Invalid webhook");
+
+
+	if (E["type"] == "checkout.session.completed"):
+		UID: str = E["data"]["object"]["metadata"]["UID"];
+
+		ARTICLES = stripe.checkout.Session.list_line_items(
+			E["data"]["object"]["id"],
+			expand=["data.price.product"],
+		);
+
+		Order: Type.Data.Order = {
+			"ID": uuid.uuid4().hex,
+			"UID": UID,
+			"Date": datetime.date.today().isoformat(),
+			"Articles": {}
+		};
+
+		for ARTICLE in ARTICLES.data:
+			Order["Articles"][ARTICLE.price.product.metadata.get("ID")] = cast(int, ARTICLE.quantity); # type: ignore
+
+			with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
+				READER = csv.DictReader(CSV);
+				FIELDS: list[str] = cast(list[str], READER.fieldnames);
+				rows = list(READER);
+			del READER;
+
+			for row in rows:
+				row = cast(Type.Data.CatalogRow, row);
+				if (row["id"] in Order["Articles"].keys()):
+					row["stock"] = str(int(row["stock"]) - Order["Articles"][R["id"]]); # Prone to issues
+
+			with open("Data/Catalog.csv", "w", newline="", encoding="utf-8") as F:
+				W = csv.DictWriter(F, fieldnames=FIELDS);
+				W.writeheader();
+				W.writerows(rows);
+
+
+		File.writeJSON(f"Data/Order/{Order['ID']}.json", Order);
+		# TODO (eventually): Websockets call to update all clients on stock updates.
+
+
+	return fastapi.Response(status_code=200);
