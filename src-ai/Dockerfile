@@ -1,5 +1,5 @@
 # Recommendation service (AI team). Build from the repository root:
-#	docker compose -f docker-compose.ai.yml up --build
+#	docker compose up --build
 FROM python:3.12-slim
 
 WORKDIR /app

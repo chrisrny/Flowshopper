@@ -48,11 +48,11 @@ python3 src-ai/serve.py
 With Docker, from the repository root (no Python needed on the machine):
 
 ```bash
-docker compose -f docker-compose.ai.yml up --build
+docker compose up --build
 ```
 
-The container is marked healthy once `/health` answers `ready`. The Web team can copy the `reco` service of
-`docker-compose.ai.yml` into its own compose file; the backend then reaches the service at `http://reco:8000`.
+The container is marked healthy once `/health` answers `ready`. The service is not published on the host:
+the other containers of `docker-compose.yml` (the web backend) reach it at `http://reco:8000` on the `flowshopper` network.
 
 ## Reproduce the results
 

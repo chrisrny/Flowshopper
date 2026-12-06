@@ -1,0 +1,13 @@
+# Flowshopper: docker compose up --build (from the repository root)
+services:
+  # Recommendation service (AI team), reached by the other containers at http://reco:8000
+  reco:
+    build:
+      context: .
+      dockerfile: src-ai/Dockerfile
+    restart: unless-stopped
+    networks:
+      - flowshopper
+
+networks:
+  flowshopper:

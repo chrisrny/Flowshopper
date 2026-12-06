@@ -2,14 +2,16 @@
 
 The service (service.py) still checks what depends on the data: known villagers, products and subcategories.
 """
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, SkipValidation
 
 from safety.allergens import ALLERGENS
 
 Diet = Literal["vegetarian", "vegan", "gluten_free"]
-Allergen = Literal[tuple(sorted(ALLERGENS))]
+Allergen = Literal["celery", "crustaceans", "eggs", "fish", "gluten", "milk", "molluscs",
+	"mustard", "nuts", "peanuts", "sesame", "soy", "sulphites"]
+assert set(get_args(Allergen)) == ALLERGENS  # same list as safety/allergens.py
 
 
 class Body(BaseModel):
