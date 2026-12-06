@@ -9,4 +9,4 @@ with open("assets/catalog.csv", newline="", encoding="utf-8") as file:
         if value:
             unique_categories.add(value)
 
-print(f"CATEGORIES = Literal[{f'\", '.join(f'\"{x}' for x in unique_categories)}\"];");
+print(f"CATEGORY = Literal[{f'\", '.join(f'\"{x}' for x in unique_categories)}\"];");

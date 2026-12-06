@@ -15,4 +15,4 @@ for allergens in sorted(allergens_unsplit):
     for allergen in allergens.split("|"):
         allergens_unique.add(allergen);
 
-print(f"ALLERGENS = Literal[{f'\", '.join(f'\"{x}' for x in allergens_unique)}\"];");
+print(f"ALLERGEN = Literal[{f'\", '.join(f'\"{x}' for x in allergens_unique)}\"];");
