@@ -121,6 +121,55 @@ class Data:
 
 
 
+
+	class CatalogRow(TypedDict):
+		"""
+		Data from the CSV File itself.  
+		ARRAYS ARE STRINGS BY DEFAULT, THEY NEED TO BE SPLIT WITH "|" !  
+		NUMBERS ARE ALSO BY DEFAULT INTERPRETED AS STRINGS!
+		"""
+		id: str;
+		name: str;
+		brand: str;
+		description: str;
+		unit: str;
+		category: str;
+		subcategory: str;
+		size: str;
+		price_bells: str;
+		unit_price_bells: str;
+		unit_price_basis: str;
+		labels: str;
+		allergens: str;
+		stock: str;
+		energy_kcal: str | None;
+		fat_g: str | None;
+		saturated_fat_g: str | None;
+		sugars_g: str | None;
+		salt_g: str | None;
+		protein_g: str | None;
+		fiber_g: str | None;
+		nutriscore: str;
+		#category: list[CATEGORY];
+		#subcategory: list[SUBCATEGORY];
+		#size: int;
+		#price_bells: float;
+		#unit_price_bells: float;
+		#unit_price_basis: float;
+		#labels: list[DIET];
+		#allergens: list[ALLERGEN];
+		#stock: int;
+		#energy_kcal: float | None;
+		#fat_g: float | None;
+		#saturated_fat_g: float | None;
+		#sugars_g: float | None;
+		#salt_g: float | None;
+		#protein_g: float | None;
+		#fiber_g: float | None;
+		#nutriscore: NUTRISCORE;
+
+
+
 	class Article(TypedDict): # Note: Item data is stored under `/flowshopper_resources/flowshopper_catalogue.csv`
 		ID: str;
 		Name: str;
@@ -130,8 +179,8 @@ class Data:
 		Description: str;
 		Size: int;
 		Unit: str;
-		Price: int;
-		Price_Unit: float
+		Price: float;
+		Price_Unit: float;
 		Labels: list[str]; # NOTE: CSV has it stored separated by `|`
 		Allergens: list[ALLERGEN]; # Ditto
 		Stock: int;
@@ -162,7 +211,7 @@ class Request:
 
 
 
-	class User_Login(TypedDict):
+	class UserLogin(TypedDict):
 		ID: str;
 
 
@@ -184,16 +233,22 @@ class Request:
 
 class Telemetry(TypedDict):
 	# Intermediate TypedDict
-	CART_ADD: list[str]; 
-	CART_REMOVE: list[str];
-	SEARCH: list[str];
-	CLICK_RECOMMEND: list[str];
-	CLICK_ARTICLE: list[str];
-	DISMISS: list[str];
+	CART_ADD: list[TeleEvent]; 
+	CART_REMOVE: list[TeleEvent];
+	SEARCH: list[TeleEvent];
+	CLICK_RECOMMEND: list[TeleEvent];
+	CLICK_ARTICLE: list[TeleEvent];
+	DISMISS: list[TeleEvent];
 
 
 
 class RecoEvent(TypedDict):
 	Data: str; # Either article id, or search query depending on value of Event.
 	Reason: str | None;
+	Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
+
+
+
+class TeleEvent(TypedDict):
+	Data: str; # Either article id, or search query depending on value of Event.
 	Feature: Literal["POPULAR", "USUAL", "BUY_IT_AGAIN", "FOR_YOU", "SIMILAR"] | None;
