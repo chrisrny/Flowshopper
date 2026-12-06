@@ -78,7 +78,7 @@ describe("http store", () => {
 	const reply = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 	const notFound = () => reply(404, { detail: "Not Found" });
 	const article = (id: string) => ({ ID: id, Name: `Product ${id}`, Brand: "Nook", Category: "Food", Subcategory: "Bakery", Description: "", Size: 500, Unit: "g", Price: 100, Price_Unit: 200, Labels: "vegan|gluten_free", Allergens: [], Stock: 4, Energy: 250, Fat: 1, Saturated: 0.5, Sugars: 2, Salt: 1, Protein: 8, Fiber: null, Nutriscore: "B" });
-	const telemetry = { CART_ADD: [{ Data: "FS-0001", Feature: "USUAL" }, { Data: "FS-0003", Feature: null }], CART_REMOVE: [], SEARCH: [{ Data: "milk", Feature: null }], CLICK_RECOMMEND: [], CLICK_ARTICLE: [], DISMISS: [{ Data: "FS-0002", Feature: "POPULAR" }] };
+	const telemetry = { CART_ADD: [{ Data: "FS-0001", Reason: null, Feature: "USUAL" }, { Data: "FS-0003", Reason: null, Feature: null }], CART_REMOVE: [], SEARCH: [{ Data: "milk", Reason: null, Feature: null }], CLICK_RECOMMEND: [], CLICK_ARTICLE: [], DISMISS: [{ Data: "FS-0002", Reason: "Bought by 34 villagers", Feature: "POPULAR" }] };
 	const user = { ID: "V-0001", Diets: ["vegan"], Allergies: ["milk"], Categories: ["Bakery"], Orders: ["O-000001", "O-000007"], Consent_Personalization: true, Consent_Analytics: true, Telemetry: telemetry };
 
 	type Options = { articles?: boolean; recommendations?: boolean; orders?: boolean; checkout?: boolean };
@@ -197,9 +197,13 @@ describe("http store", () => {
 		expect(popular.items.map((item) => item.product_id)).toEqual(["FS-0002"]);
 		expect(again).toMatchObject({ status: "empty_low_confidence", items: [] });
 		expect(forYou.items[0]).toMatchObject({ product_id: "FS-0003", reason: "Often bought with your usual milk" });
-		expect(calls(fetcher).filter(([path]) => path!.startsWith("/recommendations"))).toEqual([["/recommendations?limit=5", "GET", "jwt-token"]]);
+		expect(calls(fetcher).filter(([path]) => path!.startsWith("/recommendations"))).toEqual([["/recommendations", "GET", "jwt-token"]]);
+		const one = await store.recommend("V-0001", { endpoint: "usual", limit: 1 }, signal());
+		expect(one.items.map((item) => item.product_id)).toEqual(["FS-0001"]);
+		expect(calls(fetcher).filter(([path]) => path!.startsWith("/recommendations"))).toHaveLength(1);
 		const similar = await store.recommend("V-0001", { endpoint: "similar", productId: "FS-0001", limit: 5 }, signal());
 		expect(similar).toMatchObject({ feature: "similar", items: [{ product_id: "FS-0002", reason: "Same kind of bread, cheaper" }, { product_id: "FS-0003" }] });
+		expect(calls(fetcher).at(-1)).toEqual(["/article/FS-0001", "GET", "jwt-token"]);
 		const replace = await store.recommend("V-0001", { endpoint: "similar", productId: "FS-0001", context: "out_of_stock", limit: 1 }, signal());
 		expect(replace).toMatchObject({ feature: "replace", items: [{ product_id: "FS-0002" }] });
 		await expect(store.rerank()).rejects.toMatchObject({ code: "not_available" });
@@ -317,8 +321,8 @@ describe("http store", () => {
 		await noOrders.loadCatalog();
 		await noOrders.signIn("V-0001");
 		expect(await noOrders.getMyData()).toMatchObject({ orderCount: 2, orders: [] });
-		const wrapped = new HttpStore("http://api", (async (url: string) => (url.endsWith("/user/data") ? reply(200, { data: { User: user, Sent_To_Recommendation: { Events: [{ Batch: { batch_id: "b-1", sent_at: "", simulated: false, channel: "reco", events: [] }, Result: "accepted", At: "2026-12-01" }] } } }) : url.includes("/user/info") ? reply(200, user) : reply(200, { data: { page: 0, page_total: 1, results: 0, info: [] } }))) as unknown as typeof fetch);
-		await expect(wrapped.getMyData()).resolves.toMatchObject({ batches: [{ batch: { batch_id: "b-1" }, result: "accepted" }] });
+		const empty = new HttpStore("http://api", (async (url: string) => (url.endsWith("/user/data") ? reply(200, { ...user, Orders: [], Telemetry: { CART_ADD: [] } }) : url.includes("/user/info") ? reply(200, user) : reply(200, { data: { page: 0, page_total: 1, results: 0, info: [] } }))) as unknown as typeof fetch);
+		await expect(empty.getMyData()).resolves.toMatchObject({ orderCount: 0, orders: [], batches: [] });
 	});
 
 	it("erases the account with the user route", async () => {
