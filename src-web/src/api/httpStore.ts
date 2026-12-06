@@ -280,7 +280,7 @@ export class HttpStore implements StoreApi {
 	private draining = false;
 
 	constructor(base: string, fetcher: typeof fetch = (...args) => fetch(...args), redirect = (url: string) => window.location.assign(url), options: HttpOptions = {}) {
-		this.base = `${base}/api/v1`;
+		this.base = base;
 		this.fetcher = fetcher;
 		this.redirect = redirect;
 		this.catalogFile = options.catalogFile === undefined ? null : options.catalogFile;
@@ -343,16 +343,16 @@ export class HttpStore implements StoreApi {
 	}
 
 	private async login(villagerId: string) {
-		this.token = await this.send<string>("POST", "/user/login", { ID: villagerId });
+		this.token = await this.send<string>("POST", "/api/v1/user/login", { ID: villagerId });
 		this.villagerId = villagerId;
 	}
 
 	private queueTelemetry(item: Telemetry, keepalive = false) {
 		const run = this.telemetryQueue.then(async () => {
 			if (!keepalive) {
-				return this.request<unknown>("POST", "/telemetry", item);
+				return this.request<unknown>("POST", "/api/v1/telemetry", item);
 			}
-			const response = await this.fetcher(`${this.base}/telemetry`, { method: "POST", keepalive: true, headers: this.headers(item), body: JSON.stringify(item) });
+			const response = await this.fetcher(`${this.base}/api/v1/telemetry`, { method: "POST", keepalive: true, headers: this.headers(item), body: JSON.stringify(item) });
 			if (!response.ok) {
 				throw new ApiError("telemetry_failed", `Telemetry failed with status ${response.status}`, response.status);
 			}
@@ -391,7 +391,7 @@ export class HttpStore implements StoreApi {
 	}
 
 	private async currentVillager(isNew = false): Promise<Villager> {
-		const user = await this.request<User>("GET", "/user/info");
+		const user = await this.request<User>("GET", "/api/v1/user/info");
 		const settings = this.settings(user.ID, isNew);
 		const consents: Consents = settings.onboarded
 			? { personalization: user.Consent_Personalization ?? settings.consents.personalization, analytics: user.Consent_Analytics ?? settings.consents.analytics }
@@ -418,8 +418,8 @@ export class HttpStore implements StoreApi {
 	async loadCatalog() {
 		let products: Product[];
 		try {
-			const first = await this.request<ArticlePage>("GET", "/articles?page=0");
-			const rest = await Promise.all(Array.from({ length: Math.max(0, (first.page_total ?? 1) - 1) }, (_, i) => this.request<ArticlePage>("GET", `/articles?page=${i + 1}`)));
+			const first = await this.request<ArticlePage>("GET", "/api/v1/articles?page=0");
+			const rest = await Promise.all(Array.from({ length: Math.max(0, (first.page_total ?? 1) - 1) }, (_, i) => this.request<ArticlePage>("GET", `/api/v1/articles?page=${i + 1}`)));
 			const seen = new Set<string>();
 			products = [first, ...rest].flatMap((page) => page.info ?? []).filter((article) => !seen.has(article.ID) && seen.add(article.ID)).map(toProduct);
 		} catch (error) {
@@ -442,7 +442,7 @@ export class HttpStore implements StoreApi {
 
 	async createVillager() {
 		this.homeLists = null;
-		this.token = await this.send<string>("POST", "/user/register");
+		this.token = await this.send<string>("POST", "/api/v1/user/register");
 		const villager = await this.currentVillager(true);
 		this.villagerId = villager.id;
 		return villager;
@@ -452,7 +452,7 @@ export class HttpStore implements StoreApi {
 		this.homeLists = null;
 		const { id, isNew, onboarded, consents, display, preferences } = villager;
 		writeJson(settingsKey(id), { isNew, onboarded, consents, display });
-		await this.request<void>("PUT", "/user/info", {
+		await this.request<void>("PUT", "/api/v1/user/info", {
 			Diets: preferences.diets,
 			Allergies: preferences.allergens,
 			Categories: preferences.favoriteCategories,
@@ -465,7 +465,7 @@ export class HttpStore implements StoreApi {
 	private loadHomeLists(limit: number) {
 		const now = Date.now();
 		if (!this.homeLists || this.homeLists.limit !== limit || now - this.homeLists.at > HOME_LISTS_MS) {
-			const lists = this.request<Record<string, RawReco>>("GET", `/recommendations?limit=${limit}`);
+			const lists = this.request<Record<string, RawReco>>("GET", `/api/v1/recommendations?limit=${limit}`);
 			const entry = { limit, at: now, lists };
 			lists.catch(() => {
 				if (this.homeLists === entry) {
@@ -480,7 +480,7 @@ export class HttpStore implements StoreApi {
 	async recommend(_villagerId: string, query: RecoQuery, signal: AbortSignal): Promise<RecoResponse> {
 		if (query.endpoint === "similar") {
 			const params = new URLSearchParams({ limit: String(query.limit) });
-			const article = await this.request<{ Similar?: RawReco }>("GET", `/article/${encodeURIComponent(query.productId ?? "")}?${params}`, undefined, signal);
+			const article = await this.request<{ Similar?: RawReco }>("GET", `/api/v1/article/${encodeURIComponent(query.productId ?? "")}?${params}`, undefined, signal);
 			const response = toReco(article?.Similar, query.context ? "replace" : "similar");
 			return { ...response, items: response.items.filter((item) => item.product_id !== query.productId).slice(0, query.limit) };
 		}
@@ -510,7 +510,7 @@ export class HttpStore implements StoreApi {
 		}
 		let result: string | UserOrder | null;
 		try {
-			result = await this.request<string | UserOrder | null>("POST", "/checkout", { Articles: articles });
+			result = await this.request<string | UserOrder | null>("POST", "/api/v1/checkout", { Articles: articles });
 		} catch (error) {
 			if (routeMissing(error)) {
 				throw new ApiError("checkout_unavailable", "Ordering online is not open yet. Your cart is kept, please try again later.", 404);
@@ -534,11 +534,11 @@ export class HttpStore implements StoreApi {
 	}
 
 	async getMyData(): Promise<MyData> {
-		const [villager, data, prices] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/user/data"), this.knownPrices()]);
+		const [villager, data, prices] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/api/v1/user/data"), this.knownPrices()]);
 		const wrapped = "User" in data && data.User ? data : null;
 		const user = wrapped ? wrapped.User : (data as User);
 		const ids = [...(user.Orders ?? [])].sort().reverse().slice(0, RECENT_ORDERS);
-		const settled = await Promise.allSettled(ids.map((id) => this.request<UserOrder>("GET", `/order/${encodeURIComponent(id)}`)));
+		const settled = await Promise.allSettled(ids.map((id) => this.request<UserOrder>("GET", `/api/v1/order/${encodeURIComponent(id)}`)));
 		const orders = settled.flatMap((result) => (result.status === "fulfilled" && result.value?.ID && result.value.Date ? [result.value] : []));
 		const sent = wrapped?.Sent_To_Recommendation?.Events;
 		const stored = fromTelemetry(user.ID, user.Telemetry);
@@ -589,7 +589,7 @@ export class HttpStore implements StoreApi {
 	}
 
 	async erase(villagerId: string) {
-		await this.request<void>("DELETE", "/user");
+		await this.request<void>("DELETE", "/api/v1/user");
 		removeKey(settingsKey(villagerId));
 		removeKey(outboxKey(villagerId));
 		this.token = null;
