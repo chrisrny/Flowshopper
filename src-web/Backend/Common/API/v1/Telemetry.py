@@ -10,9 +10,6 @@ import httpx;
 import uuid;
 
 
-RECO_FEATURES: dict[str, str] = {"POPULAR": "popular", "USUAL": "usual", "BUY_IT_AGAIN": "buy_it_again", "FOR_YOU": "for_you", "SIMILAR": "similar"};
-
-
 
 
 
@@ -32,9 +29,7 @@ def restTelemetry(EVENT: Type.Request.Telemetry, TOKEN: str = fastapi.Header(ali
 
 
 	# RECO SYSTEM - EVENT JANK
-	Feature: str | None = RECO_FEATURES.get(EVENT["Feature"]) if (EVENT["Feature"]) else None;
 	if (not uJSON.get("Consent_Personalization", False)): Log.info(f"{uJSON['ID']} did not allow personalization, event not sent to Reco.");
-	elif (EVENT["Event"] in ("CLICK_RECOMMEND", "DISMISS") and not Feature): Log.warn(f"{EVENT['Event']} without a feature, event not sent to Reco.");
 	else:
 		Log.info(f"Sending event to Reco...");
 		try:
@@ -52,13 +47,14 @@ def restTelemetry(EVENT: Type.Request.Telemetry, TOKEN: str = fastapi.Header(ali
 					Reco_Body["payload"] = {
 						"product_id": EVENT["Data"],
 						"quantity": 1, # TODO: `Type.Request.Telemetry` does not support adding more than 1 information, too bad!
-						"source": Feature or "none"
+						"source": EVENT["Feature"]
 					};
 				case "CART_REMOVE":
 					Reco_Body["type"] = "remove_from_cart";
 					Reco_Body["payload"] = {
 						"product_id": EVENT["Data"],
-						"quantity": 1 # TODO: `Type.Request.Telemetry` does not support adding more than 1 information, too bad!
+						"quantity": 1, # TODO: `Type.Request.Telemetry` does not support adding more than 1 information, too bad!
+						"source": EVENT["Feature"]
 					};
 				case "SEARCH":
 					Reco_Body["type"] = "search";
@@ -70,7 +66,7 @@ def restTelemetry(EVENT: Type.Request.Telemetry, TOKEN: str = fastapi.Header(ali
 					Reco_Body["type"] = "reco_clicked";
 					Reco_Body["payload"] = {
 						"product_id": EVENT["Data"],
-						"feature": Feature,
+						"feature": EVENT["Feature"],
 						"rank": 1, # TODO: Unhandled by `Type.Request.Telemetry`, too bad!
 						"request_id": uuid.uuid4().hex # TODO: Unhandled by `Type.Request.Telemetry` and I don't think we EVER save this data anywhere, too bad!
 					};
@@ -78,23 +74,22 @@ def restTelemetry(EVENT: Type.Request.Telemetry, TOKEN: str = fastapi.Header(ali
 					Reco_Body["type"] = "product_view";
 					Reco_Body["payload"] = {
 						"product_id": EVENT["Data"],
-						"source": Feature or "none"
+						"source": EVENT["Feature"]
 					};
 				case "DISMISS":
 					Reco_Body["type"] = "reco_dismissed";
 					Reco_Body["payload"] = {
 						"product_id": EVENT["Data"],
-						"feature": Feature,
+						"feature": EVENT["Feature"],
 						"request_id": uuid.uuid4().hex # TODO: Unhandled by `Type.Request.Telemetry` and I don't think we EVER save this data anywhere, too bad!
 					};
 
-			RECO: httpx.Response = httpx.post(f"http://{ENV.RECO_DOCKER}/events", json={"events": [Reco_Body]}, timeout=2);
+			RECO: httpx.Response = httpx.post(f"http://{ENV.RECO_DOCKER}/event", json=Reco_Body);
 			if (RECO.status_code != 202):
 				Error: str = "[Internal Server Error]";
 				try: Error = RECO.json()["message"];
 				except: pass;
 				raise Exception(f"RECO returned {RECO.status_code}: {Error}");
-			elif (RECO.json()["rejected"]): raise Exception(f"RECO rejected the event: {RECO.json()['rejected'][0]['reason']}");
 			else: Log.ok();
 		except Exception as E: Log.exception(E);
 
