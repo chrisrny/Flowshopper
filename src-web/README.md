@@ -17,12 +17,35 @@ Example villagers in mock mode: `V-0042` (42 orders), `V-0026` (avoids gluten an
 
 To see the store without the recommendation service, run `localStorage.setItem("fs.mock.recoDown", "true")` in the browser console and reload (or set `VITE_MOCK_RECO_DOWN=true`).
 
+## Run it with the backend
+
+Start the backend on port 8000 (Python 3.14, from `src-web/Backend`, with the user files of `src-web/Backend/Data` generated):
+
+```bash
+cd src-web/Backend
+pip install -r requirements.txt
+ROOT_PATH=/api python -m uvicorn Common:API --port 8000
+```
+
+Then start the site in `http` mode, in another terminal:
+
+```bash
+cd src-web
+VITE_API_MODE=http npm run dev
+```
+
+The dev server sends every `/api/...` request to `API_PROXY` (`http://localhost:8000` by default), so the browser only talks to one origin, as with NGINX in Docker. Leave `VITE_API_URL` empty for that.
+
+Until the backend serves `/v1/articles`, the catalog is read from `public/mock/catalog.json` (built from the CSV files). Lists whose route does not exist yet stay hidden, and checkout tells the villager that ordering is not open yet.
+
 ## Configuration
 
 | Variable | Role | Example |
 |---|---|---|
 | `VITE_API_MODE` | `mock` (in-browser mock from the CSV files) or `http` (web backend) | `mock` |
-| `VITE_API_URL` | Web backend URL, used in `http` mode (the site calls `<url>/api/v1/...`) | `http://localhost:8080` |
+| `VITE_API_URL` | Web backend URL, used in `http` mode (the site calls `<url>/api/v1/...`); empty to go through the dev proxy or NGINX | (empty) |
+| `API_PROXY` | Where the dev and preview servers send `/api/...` | `http://localhost:8000` |
+| `VITE_CATALOG_FILE` | Catalog file used while `/v1/articles` does not exist; `none` to turn it off | `/mock/catalog.json` |
 | `VITE_RECO_TIMEOUT_MS` | Time after which a suggestion block is dropped | `500` |
 | `VITE_RERANK_TIMEOUT_MS` | Time after which search keeps its own order | `200` |
 | `VITE_EVENT_BATCH_SIZE` | Events per batch | `20` |
@@ -47,4 +70,6 @@ npm run test:e2e
 
 ## Backend API
 
-In `http` mode the site uses the routes of section 11 of [CONTRACT.md](../CONTRACT.md) (Web Backend Routes). The JWT returned by `/v1/user/login` and `/v1/user/register` is sent as is in the `Authorization` header. Display settings (text size, fewer suggestions) stay on the device.
+In `http` mode the site uses the routes of section 11 of [CONTRACT.md](../CONTRACT.md) (Web Backend Routes). The JWT returned by `/v1/user/login` and `/v1/user/register` is sent as is in the `Authorization` header; when it expires the site signs in again. Display settings (text size, fewer suggestions) stay on the device.
+
+Events go to `POST /v1/telemetry`, one at a time and never two at once, in the backend's vocabulary (`CART_ADD`, `CART_REMOVE`, `SEARCH`, `CLICK_RECOMMEND`, `CLICK_ARTICLE`, `DISMISS`). Events of a page being closed are kept in local storage and sent at the next sign-in if they could not leave in time.

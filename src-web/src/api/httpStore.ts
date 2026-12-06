@@ -1,5 +1,5 @@
 import { readJson, removeKey, writeJson } from "~/lib/storage";
-import type { Allergen, CartLine, Category, Consents, Diet, Display, EventBatch, Feature, Order, Product, RecoEndpoint, RecoItem, RecoQuery, RecoResponse, RecoStatus, RerankResponse, SentBatch, Villager } from "~/types";
+import type { Allergen, CartLine, Category, Consents, Diet, Display, EventBatch, EventType, Feature, Order, Product, RecoEndpoint, RecoItem, RecoQuery, RecoResponse, RecoStatus, RerankResponse, SentBatch, StoreEvent, Villager } from "~/types";
 import { ApiError, type MyData, type StoreApi } from "~/api/store";
 
 export type Article = {
@@ -33,21 +33,30 @@ export type ArticlePage = {
 	info: Article[];
 };
 
+export const TELEMETRY_EVENTS = ["CART_ADD", "CART_REMOVE", "SEARCH", "CLICK_RECOMMEND", "CLICK_ARTICLE", "DISMISS"] as const;
+
+export type TelemetryEvent = (typeof TELEMETRY_EVENTS)[number];
+
+export type TelemetryFeature = "POPULAR" | "USUAL" | "BUY_IT_AGAIN" | "FOR_YOU" | "SIMILAR";
+
+export type Telemetry = { Event: TelemetryEvent; Data: string; Feature: TelemetryFeature | null };
+
 export type User = {
 	ID: string;
 	Diets: Diet[];
 	Allergies: Allergen[];
 	Categories: Category[];
-	Orders: string[];
+	Orders?: string[];
 	Consent_Personalization?: boolean;
 	Consent_Analytics?: boolean;
+	Telemetry?: Partial<Record<TelemetryEvent, { Data: string; Feature: TelemetryFeature | null }[]>>;
 };
 
 export type UserOrder = { ID: string; UID?: string; Date: string; Articles: Record<string, number> };
 
 export type EventLog = { Batch: EventBatch; Result: "accepted" | "failed"; At: string };
 
-export type UserData = {
+export type UserData = User | {
 	User: User;
 	Sent_To_Recommendation?: { Events?: EventLog[] } & Record<string, unknown>;
 };
@@ -56,16 +65,77 @@ export const RECENT_ORDERS = 10;
 
 export const HOME_LISTS_MS = 30000;
 
-type RawItem = string | { product_id?: string; ID?: string; score?: number; reason?: string; Reason?: string };
+type RawItem = string | { product_id?: string; ID?: string; Data?: string; score?: number; reason?: string; Reason?: string | null };
 
 type RawReco = (Omit<Partial<RecoResponse>, "items"> & { items?: RawItem[] }) | RawItem[] | null | undefined;
 
 export const HOME_KEYS: Record<Exclude<RecoEndpoint, "similar">, { key: string; feature: Feature }> = {
-	"popular": { key: "Popular", feature: "popular" },
-	"usual": { key: "Usual", feature: "usual" },
-	"buy-it-again": { key: "Buy_Again", feature: "buy_it_again" },
-	"for-you": { key: "For_You", feature: "for_you" }
+	"popular": { key: "MOST_BOUGHT_ISLAND", feature: "popular" },
+	"usual": { key: "MOST_BOUGHT_VILLAGER", feature: "usual" },
+	"buy-it-again": { key: "BUY_IT_AGAIN", feature: "buy_it_again" },
+	"for-you": { key: "FOR_YOU", feature: "for_you" }
 };
+
+const TO_TELEMETRY_FEATURE: Partial<Record<string, TelemetryFeature>> = {
+	popular: "POPULAR",
+	cold_start: "POPULAR",
+	usual: "USUAL",
+	buy_it_again: "BUY_IT_AGAIN",
+	for_you: "FOR_YOU",
+	similar: "SIMILAR",
+	replace: "SIMILAR"
+};
+
+const FROM_TELEMETRY_FEATURE: Record<TelemetryFeature, Feature> = {
+	POPULAR: "popular",
+	USUAL: "usual",
+	BUY_IT_AGAIN: "buy_it_again",
+	FOR_YOU: "for_you",
+	SIMILAR: "similar"
+};
+
+const TELEMETRY_TYPES: Record<TelemetryEvent, EventType> = {
+	CART_ADD: "add_to_cart",
+	CART_REMOVE: "remove_from_cart",
+	SEARCH: "search",
+	CLICK_RECOMMEND: "reco_clicked",
+	CLICK_ARTICLE: "product_view",
+	DISMISS: "reco_dismissed"
+};
+
+export function toTelemetry(event: StoreEvent): Telemetry | null {
+	const payload = event.payload as Record<string, unknown>;
+	const feature = TO_TELEMETRY_FEATURE[String(payload.feature ?? payload.source ?? "")] ?? null;
+	const product = typeof payload.product_id === "string" ? payload.product_id : null;
+	switch (event.type) {
+		case "add_to_cart":
+			return product ? { Event: "CART_ADD", Data: product, Feature: feature } : null;
+		case "remove_from_cart":
+			return product ? { Event: "CART_REMOVE", Data: product, Feature: null } : null;
+		case "search":
+			return typeof payload.query === "string" ? { Event: "SEARCH", Data: payload.query, Feature: null } : null;
+		case "reco_clicked":
+			return product ? { Event: "CLICK_RECOMMEND", Data: product, Feature: feature } : null;
+		case "product_view":
+			return product ? { Event: "CLICK_ARTICLE", Data: product, Feature: feature } : null;
+		case "reco_dismissed":
+			return product ? { Event: "DISMISS", Data: product, Feature: feature } : null;
+		default:
+			return null;
+	}
+}
+
+export function fromTelemetry(villagerId: string, telemetry: User["Telemetry"]): StoreEvent[] {
+	return TELEMETRY_EVENTS.flatMap((name) => [...(telemetry?.[name] ?? [])].reverse().map((entry, index): StoreEvent => {
+		const feature = entry.Feature ? FROM_TELEMETRY_FEATURE[entry.Feature] : undefined;
+		const type = TELEMETRY_TYPES[name];
+		const payload: Record<string, unknown> = type === "search" ? { query: entry.Data } : { product_id: entry.Data };
+		if (feature) {
+			payload[type === "add_to_cart" || type === "product_view" ? "source" : "feature"] = feature;
+		}
+		return { event_id: `${name}-${index}`, type, villager_id: villagerId, timestamp: "", payload };
+	}));
+}
 
 let localRequests = 0;
 
@@ -73,7 +143,7 @@ export function toReco(raw: RawReco, feature: Feature): RecoResponse {
 	const list: RawItem[] = Array.isArray(raw) ? raw : raw?.items ?? [];
 	const items: RecoItem[] = list
 		.map((item, index): RecoItem | null => {
-			const productId = typeof item === "string" ? item : item.product_id ?? item.ID;
+			const productId = typeof item === "string" ? item : item.product_id ?? item.ID ?? item.Data;
 			if (!productId) {
 				return null;
 			}
@@ -112,6 +182,8 @@ type LocalSettings = {
 
 const settingsKey = (id: string) => `fs.http.settings.${id}`;
 
+const outboxKey = (id: string) => `fs.http.outbox.${id}`;
+
 const defaultSettings = (isNew: boolean): LocalSettings => ({
 	isNew,
 	onboarded: false,
@@ -124,6 +196,33 @@ const BASIS: Record<string, string> = { g: "per kg", ml: "per L", piece: "per pi
 const list = (value: string[] | string | null | undefined) => (Array.isArray(value) ? value : (value ?? "").split("|").map((v) => v.trim()).filter(Boolean));
 
 const unwrap = <T>(body: unknown): T => (body && typeof body === "object" && "data" in body ? (body as { data: T }).data : (body as T));
+
+const errorCodes: Record<number, string> = { 400: "invalid_parameter", 401: "unauthorized", 403: "forbidden", 404: "not_found", 422: "invalid_parameter" };
+
+export function toApiError(body: unknown, status: number) {
+	const data = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+	const detail = data.detail;
+	const message = typeof data.message === "string" ? data.message
+		: typeof data.data === "string" ? data.data
+		: typeof detail === "string" ? detail
+		: Array.isArray(detail) ? detail.map((d) => (d && typeof d === "object" && "msg" in d ? String(d.msg) : String(d))).join("; ")
+		: `Request failed with status ${status}`;
+	const code = typeof data.error === "string" ? data.error : errorCodes[status] ?? (status >= 500 ? "server_error" : "http_error");
+	return new ApiError(code, message, status);
+}
+
+const expiredToken = (error: unknown) => error instanceof ApiError && error.status !== undefined && [400, 401].includes(error.status) && /token/i.test(error.message);
+
+const routeMissing = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 405) && /^not found$|method not allowed/i.test(error.message);
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const RETRY_MS = 1100;
+
+const normalizeId = (id: string) => {
+	const trimmed = id.trim();
+	return /^v-\d+$/i.test(trimmed) ? trimmed.toUpperCase() : trimmed;
+};
 
 export function toProduct(article: Article): Product {
 	return {
@@ -164,19 +263,28 @@ export function toOrder(order: UserOrder, prices: Map<string, number>): Order {
 	};
 }
 
+export type HttpOptions = { catalogFile?: string | null; retryMs?: number };
+
 export class HttpStore implements StoreApi {
 	readonly mode = "http" as const;
 	private base: string;
 	private fetcher: typeof fetch;
 	private redirect: (url: string) => void;
+	private catalogFile: string | null;
+	private retryMs: number;
 	private token: string | null = null;
+	private villagerId: string | null = null;
 	private prices = new Map<string, number>();
 	private homeLists: { limit: number; at: number; lists: Promise<Record<string, RawReco>> } | null = null;
+	private telemetryQueue: Promise<unknown> = Promise.resolve();
+	private draining = false;
 
-	constructor(base: string, fetcher: typeof fetch = (...args) => fetch(...args), redirect = (url: string) => window.location.assign(url)) {
+	constructor(base: string, fetcher: typeof fetch = (...args) => fetch(...args), redirect = (url: string) => window.location.assign(url), options: HttpOptions = {}) {
 		this.base = `${base}/api/v1`;
 		this.fetcher = fetcher;
 		this.redirect = redirect;
+		this.catalogFile = options.catalogFile === undefined ? null : options.catalogFile;
+		this.retryMs = options.retryMs ?? RETRY_MS;
 	}
 
 	private headers(body: unknown): Record<string, string> {
@@ -190,7 +298,7 @@ export class HttpStore implements StoreApi {
 		return headers;
 	}
 
-	private async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+	private async send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
 		let response: Response;
 		try {
 			response = await this.fetcher(`${this.base}${path}`, {
@@ -210,9 +318,72 @@ export class HttpStore implements StoreApi {
 		}
 		const data = await response.json().catch(() => null);
 		if (!response.ok) {
-			throw new ApiError(data?.error ?? "http_error", data?.message ?? `Request failed with status ${response.status}`, response.status);
+			throw toApiError(data, response.status);
 		}
 		return unwrap<T>(data);
+	}
+
+	private async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+		try {
+			return await this.send<T>(method, path, body, signal);
+		} catch (error) {
+			if (signal?.aborted) {
+				throw error;
+			}
+			if (expiredToken(error) && this.villagerId) {
+				await this.login(this.villagerId);
+				return this.send<T>(method, path, body, signal);
+			}
+			if (error instanceof ApiError && error.status !== undefined && error.status >= 500 && method === "GET" && this.token) {
+				await wait(this.retryMs);
+				return this.send<T>(method, path, body, signal);
+			}
+			throw error;
+		}
+	}
+
+	private async login(villagerId: string) {
+		this.token = await this.send<string>("POST", "/user/login", { ID: villagerId });
+		this.villagerId = villagerId;
+	}
+
+	private queueTelemetry(item: Telemetry, keepalive = false) {
+		const run = this.telemetryQueue.then(async () => {
+			if (!keepalive) {
+				return this.request<unknown>("POST", "/telemetry", item);
+			}
+			const response = await this.fetcher(`${this.base}/telemetry`, { method: "POST", keepalive: true, headers: this.headers(item), body: JSON.stringify(item) });
+			if (!response.ok) {
+				throw new ApiError("telemetry_failed", `Telemetry failed with status ${response.status}`, response.status);
+			}
+		});
+		this.telemetryQueue = run.catch(() => undefined);
+		return run;
+	}
+
+	async drainOutbox() {
+		const id = this.villagerId;
+		if (this.draining || !id || !this.token) {
+			return;
+		}
+		this.draining = true;
+		try {
+			for (let item = readJson<Telemetry[]>(outboxKey(id), [])[0]; item && this.villagerId === id; item = readJson<Telemetry[]>(outboxKey(id), [])[0]) {
+				try {
+					await this.queueTelemetry(item, true);
+				} catch {
+					break;
+				}
+				const rest = readJson<Telemetry[]>(outboxKey(id), []).slice(1);
+				if (rest.length) {
+					writeJson(outboxKey(id), rest);
+				} else {
+					removeKey(outboxKey(id));
+				}
+			}
+		} finally {
+			this.draining = false;
+		}
 	}
 
 	private settings(id: string, isNew = false) {
@@ -222,10 +393,9 @@ export class HttpStore implements StoreApi {
 	private async currentVillager(isNew = false): Promise<Villager> {
 		const user = await this.request<User>("GET", "/user/info");
 		const settings = this.settings(user.ID, isNew);
-		const consents: Consents = {
-			personalization: user.Consent_Personalization ?? settings.consents.personalization,
-			analytics: user.Consent_Analytics ?? settings.consents.analytics
-		};
+		const consents: Consents = settings.onboarded
+			? { personalization: user.Consent_Personalization ?? settings.consents.personalization, analytics: user.Consent_Analytics ?? settings.consents.analytics }
+			: settings.consents;
 		return {
 			id: user.ID,
 			isNew: settings.isNew,
@@ -236,25 +406,46 @@ export class HttpStore implements StoreApi {
 		};
 	}
 
+	private async catalogFromFile(): Promise<Product[]> {
+		const response = await this.fetcher(this.catalogFile!);
+		if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) {
+			throw new ApiError("catalog_unavailable", "The store server has no catalog route yet, and the catalog file is missing. Run npm run mock:data.");
+		}
+		const file = (await response.json()) as { products: (Product & Record<string, unknown>)[] };
+		return file.products.map(({ buyersRecent: _r, buyersTotal: _t, unitsRecent: _ur, unitsTotal: _ut, coBought: _c, ...product }) => product as Product);
+	}
+
 	async loadCatalog() {
-		const first = await this.request<ArticlePage>("GET", "/articles?page=0");
-		const rest = await Promise.all(Array.from({ length: Math.max(0, (first.page_total ?? 1) - 1) }, (_, i) => this.request<ArticlePage>("GET", `/articles?page=${i + 1}`)));
-		const seen = new Set<string>();
-		const products = [first, ...rest].flatMap((page) => page.info ?? []).filter((article) => !seen.has(article.ID) && seen.add(article.ID)).map(toProduct);
+		let products: Product[];
+		try {
+			const first = await this.request<ArticlePage>("GET", "/articles?page=0");
+			const rest = await Promise.all(Array.from({ length: Math.max(0, (first.page_total ?? 1) - 1) }, (_, i) => this.request<ArticlePage>("GET", `/articles?page=${i + 1}`)));
+			const seen = new Set<string>();
+			products = [first, ...rest].flatMap((page) => page.info ?? []).filter((article) => !seen.has(article.ID) && seen.add(article.ID)).map(toProduct);
+		} catch (error) {
+			if (!routeMissing(error) || !this.catalogFile) {
+				throw error;
+			}
+			products = await this.catalogFromFile();
+		}
 		this.prices = new Map(products.map((product) => [product.id, product.price]));
 		return products;
 	}
 
 	async signIn(villagerId: string) {
 		this.homeLists = null;
-		this.token = await this.request<string>("POST", "/user/login", { ID: villagerId.trim().toUpperCase() });
-		return this.currentVillager();
+		await this.login(normalizeId(villagerId));
+		const villager = await this.currentVillager();
+		void this.drainOutbox();
+		return villager;
 	}
 
 	async createVillager() {
 		this.homeLists = null;
-		this.token = await this.request<string>("POST", "/user/register");
-		return this.currentVillager(true);
+		this.token = await this.send<string>("POST", "/user/register");
+		const villager = await this.currentVillager(true);
+		this.villagerId = villager.id;
+		return villager;
 	}
 
 	async saveProfile(villager: Villager) {
@@ -317,7 +508,15 @@ export class HttpStore implements StoreApi {
 		for (const line of lines) {
 			articles[line.productId] = (articles[line.productId] ?? 0) + line.quantity;
 		}
-		const result = await this.request<string | UserOrder | null>("POST", "/checkout", { Articles: articles });
+		let result: string | UserOrder | null;
+		try {
+			result = await this.request<string | UserOrder | null>("POST", "/checkout", { Articles: articles });
+		} catch (error) {
+			if (routeMissing(error)) {
+				throw new ApiError("checkout_unavailable", "Ordering online is not open yet. Your cart is kept, please try again later.", 404);
+			}
+			throw error;
+		}
 		if (typeof result === "string" && /^https?:\/\//.test(result)) {
 			this.redirect(result);
 			return new Promise<Order>(() => undefined);
@@ -336,32 +535,64 @@ export class HttpStore implements StoreApi {
 
 	async getMyData(): Promise<MyData> {
 		const [villager, data, prices] = await Promise.all([this.currentVillager(), this.request<UserData>("GET", "/user/data"), this.knownPrices()]);
-		const ids = [...(data.User?.Orders ?? [])].sort().reverse().slice(0, RECENT_ORDERS);
-		const orders = await Promise.all(ids.map((id) => this.request<UserOrder>("GET", `/order/${encodeURIComponent(id)}`)));
-		const sent = data.Sent_To_Recommendation?.Events;
+		const wrapped = "User" in data && data.User ? data : null;
+		const user = wrapped ? wrapped.User : (data as User);
+		const ids = [...(user.Orders ?? [])].sort().reverse().slice(0, RECENT_ORDERS);
+		const settled = await Promise.allSettled(ids.map((id) => this.request<UserOrder>("GET", `/order/${encodeURIComponent(id)}`)));
+		const orders = settled.flatMap((result) => (result.status === "fulfilled" && result.value?.ID && result.value.Date ? [result.value] : []));
+		const sent = wrapped?.Sent_To_Recommendation?.Events;
+		const stored = fromTelemetry(user.ID, user.Telemetry);
+		const batches: SentBatch[] = Array.isArray(sent)
+			? sent.map((log): SentBatch => ({ batch: log.Batch, result: log.Result, at: log.At }))
+			: stored.length ? [{ batch: { batch_id: "stored", sent_at: "", simulated: false, channel: "reco", events: stored }, result: "accepted", at: "" }] : [];
 		return {
 			villager,
 			orders: orders.map((order) => toOrder(order, prices)).sort((a, b) => b.date.localeCompare(a.date)),
-			orderCount: data.User?.Orders?.length ?? orders.length,
-			batches: Array.isArray(sent) ? sent.map((log): SentBatch => ({ batch: log.Batch, result: log.Result, at: log.At })) : []
+			orderCount: user.Orders?.length ?? orders.length,
+			batches
 		};
 	}
 
-	sendEvents(batch: EventBatch) {
-		return this.request<void>("POST", "/events", batch);
+	async sendEvents(batch: EventBatch) {
+		if (batch.channel !== "reco" || !this.token) {
+			return;
+		}
+		const items = batch.events.map(toTelemetry).filter((item): item is Telemetry => item !== null);
+		let firstError: unknown = null;
+		let failed = 0;
+		for (const item of items) {
+			try {
+				await this.queueTelemetry(item);
+			} catch (error) {
+				failed++;
+				firstError ??= error;
+			}
+		}
+		if (items.length && failed === items.length) {
+			throw firstError;
+		}
 	}
 
 	sendOnExit(batch: EventBatch) {
-		if (!this.token) {
+		if (!this.token || !this.villagerId) {
 			return false;
 		}
-		this.fetcher(`${this.base}/events`, { method: "POST", keepalive: true, headers: this.headers(batch), body: JSON.stringify(batch) }).catch(() => undefined);
+		if (batch.channel !== "reco") {
+			return true;
+		}
+		const items = batch.events.map(toTelemetry).filter((item): item is Telemetry => item !== null);
+		if (items.length) {
+			writeJson(outboxKey(this.villagerId), [...readJson<Telemetry[]>(outboxKey(this.villagerId), []), ...items]);
+			void this.drainOutbox();
+		}
 		return true;
 	}
 
 	async erase(villagerId: string) {
 		await this.request<void>("DELETE", "/user");
 		removeKey(settingsKey(villagerId));
+		removeKey(outboxKey(villagerId));
 		this.token = null;
+		this.villagerId = null;
 	}
 }
