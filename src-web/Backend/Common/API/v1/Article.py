@@ -111,10 +111,6 @@ def restArticles(
 			article: Type.Data.Article = __processRow(cast(Type.Data.CatalogRow, R));
 
 			if (SEARCH and not R["name"].lower().startswith(SEARCH.lower())): continue;
-			if (UJSON):
-				if (any(X in article["Allergens"] for X in UJSON["Allergies"])): continue;
-				if (len(UJSON["Diets"]) != 0):
-					if (not any(X in article["Labels"] for X in UJSON["Diets"])): continue;
 
 			Articles.append(article);
 			IDs.append(article["ID"]); # sysRECO Spaghetti
