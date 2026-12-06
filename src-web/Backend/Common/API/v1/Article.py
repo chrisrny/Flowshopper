@@ -1,9 +1,7 @@
 # User Routes
 from ...Globals import *;
 from ... import Auth;
-from ... import Data;
 from ... import Type;
-from ...Reco import Reco;
 
 
 from typing import Annotated;
@@ -32,8 +30,8 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 		"Unit": R["unit"],
 		"Price": float(R["price_bells"]),
 		"Price_Unit": float(R["unit_price_bells"]),
-		"Labels": [X for X in R["labels"].split("|") if X],
-		"Allergens": cast(list[Type.ALLERGEN], [X for X in R["allergens"].split("|") if X]),
+		"Labels": R["labels"].split("|"),
+		"Allergens": cast(list[Type.ALLERGEN], R["allergens"].split("|")),
 		"Stock": int(R["stock"]),
 		"Energy": float(R["energy_kcal"]) if (R["energy_kcal"]) else None,
 		"Fat": float(R["fat_g"]) if (R["fat_g"]) else None,
@@ -42,7 +40,7 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 		"Salt": float(R["salt_g"]) if (R["salt_g"]) else None,
 		"Protein": float(R["protein_g"]) if (R["protein_g"]) else None,
 		"Fiber": float(R["fiber_g"]) if (R["fiber_g"]) else None,
-		"Nutriscore": cast(Type.NUTRISCORE, R["nutriscore"] or None),
+		"Nutriscore": cast(Type.NUTRISCORE, R["nutriscore"]),
 		"Similar": [] # This needs to be added in another way later.
 	};
 
@@ -54,9 +52,9 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 
 
 @API.get("/v1/article/{ID}")
-def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization", default=None)) -> Type.Data.Article:
+def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")) -> Type.Data.Article:
 	""" Get a singular article's information and other similar articles. """
-	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
+	if (TOKEN): UJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
 
 	row: Type.Data.CatalogRow | None = None;
 	with open("Data/Catalog.csv", newline="", encoding="UTF-8") as CSV:
@@ -69,7 +67,24 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 	if (not row): raise ExceptionAPI(404, f"Article of ID \"{ID}\" was not found!");
 	Article: Type.Data.Article = __processRow(row); del row;
 
-	Article["Similar"] = Reco.similar(UJSON, ID);
+	# RECO SYSTEM
+	Log.info(f"Acquiring similar articles to {ID}...");
+	try:
+		RECO: httpx.Response = httpx.get(f"http://{ENV.RECO_DOCKER}/recommendations/similar?product_id={ID}&limit=5" + f"&villager_id={UJSON['ID']}" if (TOKEN) else ""); # pyright: ignore[reportPossiblyUnboundVariable]
+		if (RECO.status_code != 200):
+			Error: str = "[Internal Server Error]";
+			try: Error = RECO.json()["message"];
+			except: pass;
+			raise Exception(f"RECO returned {RECO.status_code}: {Error}");
+		else:
+			for ARTICLE in RECO.json()["items"]:
+				Article["Similar"].append({
+					"Data": ARTICLE["product_id"],
+					"Reason": ARTICLE["reason"] + f" | Score {ARTICLE['score']}",
+					"Feature": None
+				});
+			Log.ok();
+	except Exception as E: Log.exception(E);
 
 
 	return Article;
@@ -82,7 +97,7 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 def restArticles(
 	PAGE: Annotated[int, fastapi.Query(alias="page", ge=0)] = 0, # I strongly believe `ge` means "greater or equal than", for validation so no funny person can run a negative number here
 	SEARCH: Annotated[str | None, fastapi.Query(alias="search")] = None,
-	TOKEN: str | None = fastapi.Header(alias="Authorization", default=None)
+	TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")
 ) -> Type.Response.Articles:
 	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
 
@@ -94,7 +109,11 @@ def restArticles(
 		for R in csv.DictReader(CSV):
 			article: Type.Data.Article = __processRow(cast(Type.Data.CatalogRow, R));
 
-			if (SEARCH and not R["name"].lower().startswith(SEARCH.lower())): continue;
+			if (SEARCH and not R["name"].lower().startswith(SEARCH)): continue;
+			if (UJSON):
+				if (any(X in article["Allergens"] for X in UJSON["Allergies"])): continue;
+				if (len(UJSON["Diets"]) != 0):
+					if (not any(X in article["Labels"] for X in UJSON["Diets"])): continue;
 
 			Articles.append(article);
 			IDs.append(article["ID"]); # sysRECO Spaghetti

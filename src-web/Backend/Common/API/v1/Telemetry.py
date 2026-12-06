@@ -3,7 +3,6 @@ from ...Globals import *;
 from ... import Auth;
 from ... import Data;
 from ... import Type;
-from ...Reco import Reco;
 
 
 
@@ -24,6 +23,5 @@ def restTelemetry(EVENT: Type.Request.Telemetry, TOKEN: str = fastapi.Header(ali
 	# Once again, no validation needed thanks to FastAPI
 
 	Data.User.write(uJSON["ID"], uJSON);
-	Reco.event(uJSON, EVENT);
 
 	return uJSON;

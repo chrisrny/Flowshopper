@@ -1,5 +1,4 @@
 from .Globals import *;
-from . import Data;
 from . import Type;
 
 
@@ -31,15 +30,11 @@ class JWT:
 	def verify(JWT: str) -> Type.Data.User:
 		""" Returns the user's data if valid token """
 		try:
-			try:
-				Token: dict[str, Any] = jwt.decode(
-					jwt=JWT,
-					key=ENV.read("JWT_SECRET", "Default_Secret"),
-					algorithms=["HS256"],
-					leeway=5
-				);
-			except jwt.ExpiredSignatureError: raise ExceptionAPI(401, "Token has expired, please log in again.");
-			except jwt.InvalidTokenError: raise ExceptionAPI(401, "Invalid Token, please log in again.");
+			Token: dict[str, Any] = jwt.decode(
+				jwt=JWT,
+				key=ENV.read("JWT_SECRET", "Default_Secret"),
+				algorithms=["HS256"]
+			);
 
 			if ("iss" not in Token.keys()): raise ExceptionAPI(400, "Invalid Token, `iss` key was not found inside the token!");
 			if ("iat" not in Token.keys()): raise ExceptionAPI(400, "Invalid Token, `iat` key was not found inside the token!");
@@ -54,8 +49,8 @@ class JWT:
 			if (Time.Unix.now() > Token["exp"]): raise ExceptionAPI(400, "Token has expired, please log in again.");
 
 
-			UJSON: Type.Data.User | None = Data.User.read(Token["uuid"]);
-			if (not UJSON): raise ExceptionAPI(404, "User does not exist.");
+			PATH: str = f"Data/Users/{Token['uuid']}.json";
+			if (not File.exists(PATH)): raise ExceptionAPI(404, "User does not exist.");
 
-			return UJSON;
+			return cast(Type.Data.User, File.readJSON(PATH)); # Note: could probably use Data.User.read() instead
 		except Exception as E: raise E;
