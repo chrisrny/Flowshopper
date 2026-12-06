@@ -136,4 +136,4 @@ npm run test:e2e
 |---|---|---|
 | André Gendrop Vargas | Web | Store and back-office (frontend), mock mode, frontend tests and CI, connection to the web backend |
 | Ascellayn | Web | Web backend (FastAPI), backend routes of the contract, data conversion scripts, reviews |
-| **To fill in** | AI | Recommendation service |
+| Julia El Amrani/Christophe Rajaonarivony | AI | Recommendation service |
