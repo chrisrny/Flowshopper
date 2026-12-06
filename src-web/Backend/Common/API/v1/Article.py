@@ -1,7 +1,6 @@
 # User Routes
 from ...Globals import *;
 from ... import Auth;
-from ... import Data;
 from ... import Type;
 
 
