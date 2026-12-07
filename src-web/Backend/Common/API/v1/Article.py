@@ -40,7 +40,7 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 		"Salt": float(R["salt_g"]) if (R["salt_g"]) else None,
 		"Protein": float(R["protein_g"]) if (R["protein_g"]) else None,
 		"Fiber": float(R["fiber_g"]) if (R["fiber_g"]) else None,
-		"Nutriscore": cast(Type.NUTRISCORE, R["nutriscore"]),
+		"Nutriscore": cast(Type.NUTRISCORE, R["nutriscore"] or None),
 		"Similar": [] # This needs to be added in another way later.
 	};
 
@@ -52,7 +52,7 @@ def __processRow(R: Type.Data.CatalogRow) -> Type.Data.Article:
 
 
 @API.get("/v1/article/{ID}")
-def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")) -> Type.Data.Article:
+def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization", default=None)) -> Type.Data.Article:
 	""" Get a singular article's information and other similar articles. """
 	if (TOKEN): UJSON: Type.Data.User = Auth.JWT.verify(TOKEN);
 
@@ -97,7 +97,7 @@ def restArticle(ID: str, TOKEN: str | None = fastapi.Header(alias="Authorization
 def restArticles(
 	PAGE: Annotated[int, fastapi.Query(alias="page", ge=0)] = 0, # I strongly believe `ge` means "greater or equal than", for validation so no funny person can run a negative number here
 	SEARCH: Annotated[str | None, fastapi.Query(alias="search")] = None,
-	TOKEN: str | None = fastapi.Header(alias="Authorization", default="None")
+	TOKEN: str | None = fastapi.Header(alias="Authorization", default=None)
 ) -> Type.Response.Articles:
 	UJSON: Type.Data.User | None = Auth.JWT.verify(TOKEN) if (TOKEN) else None;
 
